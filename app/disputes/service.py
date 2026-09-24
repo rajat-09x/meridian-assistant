@@ -1,6 +1,6 @@
 from app.disputes.store import JobStore
 from app.disputes.worker import WorkerPool
-from app.schemas import DisputeCreate, DisputeJob, DisputeStatus
+from app.schemas import DisputeCreate, DisputeJob, DisputeStatus, Stats
 
 
 class JobNotFoundError(Exception):
@@ -41,3 +41,11 @@ class DisputeService:
             raise ConflictError(f"job is {current.status}; only FAILED jobs can be retried")
         self._pool.enqueue(job.job_id)
         return job
+
+    def stats(self) -> Stats:
+        avg = self._store.avg_processing_seconds()
+        return Stats(
+            queue_depth=self._pool.queue_depth,
+            jobs_by_status=self._store.count_by_status(),
+            avg_processing_seconds=round(avg, 3) if avg is not None else None,
+        )

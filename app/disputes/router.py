@@ -3,7 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response, status
 
 from app.disputes.service import ConflictError, DisputeService, JobNotFoundError
-from app.schemas import DisputeCreate, DisputeJob, DisputeStatus
+from app.schemas import DisputeCreate, DisputeJob, DisputeStatus, Stats
 
 router = APIRouter(tags=["disputes"])
 
@@ -62,3 +62,8 @@ async def retry_dispute(job_id: str, disputes: Disputes) -> DisputeJob:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "dispute job not found") from exc
     except ConflictError as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+
+
+@router.get("/stats", tags=["ops"])
+async def stats(disputes: Disputes) -> Stats:
+    return disputes.stats()

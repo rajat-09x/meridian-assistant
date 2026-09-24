@@ -121,3 +121,11 @@ class DisputeJob(BaseModel):
     updated_at: datetime
     started_at: datetime | None = None
     finished_at: datetime | None = None
+
+
+class Stats(BaseModel):
+    queue_depth: int = Field(description="Jobs waiting for a free worker.")
+    jobs_by_status: dict[DisputeStatus, int]
+    avg_processing_seconds: float | None = Field(
+        description="Mean time from first pickup to DONE, retries included."
+    )
