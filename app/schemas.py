@@ -1,7 +1,18 @@
+from datetime import datetime
+from decimal import Decimal
 from enum import StrEnum
 from typing import Annotated, Any
 
-from pydantic import BaseModel, Field, StringConstraints, field_validator
+from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, StringConstraints
+
+
+def _upper(v: Any) -> Any:
+    return v.strip().upper() if isinstance(v, str) else v
+
+
+def _one_line(v: Any) -> Any:
+    return " ".join(v.split()) if isinstance(v, str) else v
+
 
 Identifier = Annotated[
     str,
@@ -12,6 +23,15 @@ Identifier = Annotated[
 MessageText = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)
 ]
+OneLine = Annotated[str, BeforeValidator(_one_line)]
+Money = Annotated[
+    Decimal,
+    Field(gt=0, max_digits=12, decimal_places=2),
+    AfterValidator(lambda d: d.quantize(Decimal("0.01"))),
+]
+
+
+# --- chat ---
 
 
 class Intent(StrEnum):
@@ -23,19 +43,11 @@ class Intent(StrEnum):
 
 
 class TriageResult(BaseModel):
-    intent: Intent
+    """Model output for a chat message."""
+
+    intent: Annotated[Intent, BeforeValidator(_upper)]
     confidence_score: float = Field(ge=0.0, le=1.0)
-    suggested_action: str = Field(min_length=1, max_length=300)
-
-    @field_validator("intent", mode="before")
-    @classmethod
-    def _upper(cls, v: Any) -> Any:
-        return v.strip().upper() if isinstance(v, str) else v
-
-    @field_validator("suggested_action", mode="before")
-    @classmethod
-    def _one_line(cls, v: Any) -> Any:
-        return " ".join(v.split()) if isinstance(v, str) else v
+    suggested_action: OneLine = Field(min_length=1, max_length=300)
 
 
 class ChatRequest(BaseModel):
@@ -53,3 +65,59 @@ class ChatResponse(BaseModel):
     fallback: bool = Field(
         description="True when the model failed and a safe default was returned."
     )
+
+
+# --- disputes ---
+
+
+class DisputeStatus(StrEnum):
+    QUEUED = "QUEUED"
+    RUNNING = "RUNNING"
+    DONE = "DONE"
+    FAILED = "FAILED"
+
+
+class RiskLevel(StrEnum):
+    LOW = "LOW"
+    MEDIUM = "MEDIUM"
+    HIGH = "HIGH"
+
+
+class DisputeCategory(StrEnum):
+    UNAUTHORIZED_CHARGE = "UNAUTHORIZED_CHARGE"
+    BILLING_ERROR = "BILLING_ERROR"
+    MERCHANT_DISPUTE = "MERCHANT_DISPUTE"
+    OTHER = "OTHER"
+
+
+class DisputeEnrichment(BaseModel):
+    """Model output for a dispute."""
+
+    risk_level: Annotated[RiskLevel, BeforeValidator(_upper)]
+    dispute_category: Annotated[DisputeCategory, BeforeValidator(_upper)]
+    summary: OneLine = Field(min_length=1, max_length=200)
+
+
+class DisputeCreate(BaseModel):
+    customer_id: Identifier = Field(examples=["cust_001"])
+    transaction_id: Identifier = Field(examples=["txn_9002"])
+    amount: Money = Field(examples=[129.99])
+    dispute_reason: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=3, max_length=1000)
+    ] = Field(examples=["I was charged twice for the same Amazon order."])
+
+
+class DisputeJob(BaseModel):
+    job_id: str
+    customer_id: str
+    transaction_id: str
+    amount: Decimal
+    dispute_reason: str
+    status: DisputeStatus
+    attempts: int
+    last_error: str | None = None
+    enrichment: DisputeEnrichment | None = None
+    created_at: datetime
+    updated_at: datetime
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
