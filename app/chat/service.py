@@ -87,7 +87,7 @@ class TriageService:
         for _ in range(MAX_TOOL_ROUNDS):
             if not reply.tool_calls:
                 break
-            messages = [*messages, Message.assistant(reply.content, reply.tool_calls)]
+            messages = [*messages, Message.assistant(reply.content, reply.tool_calls, reply.raw)]
             for call in reply.tool_calls:
                 tools_used.append(call.name)
                 result = run_tool(call, customer_id)

@@ -4,7 +4,7 @@ from app.config import Settings
 from app.llm.base import LLMProvider
 from app.llm.mock import MockLLMProvider
 
-DEFAULT_MODELS = {"openai": "gpt-5.4-mini", "ollama": "llama3.2"}
+DEFAULT_MODELS = {"openai": "gpt-5.4-mini", "ollama": "llama3.2", "anthropic": "claude-opus-5"}
 OLLAMA_URL = "http://localhost:11434/v1"
 
 
@@ -38,6 +38,16 @@ def create_provider(settings: Settings) -> LLMProvider:
                 base_url=settings.llm_base_url or OLLAMA_URL,
                 timeout=timeout,
                 temperature=0,
+            )
+        case "anthropic":
+            from app.llm.anthropic_provider import AnthropicProvider
+
+            return AnthropicProvider(
+                model,
+                api_key=_secret(settings.anthropic_api_key),
+                base_url=settings.llm_base_url,
+                timeout=timeout,
+                effort=settings.llm_effort or None,
             )
     raise ValueError(f"unsupported LLM_PROVIDER {settings.llm_provider!r}")
 

@@ -30,6 +30,7 @@ class Message:
     content: str = ""
     tool_calls: list[ToolCall] = field(default_factory=list)
     tool_call_id: str | None = None
+    raw: Any = None  # provider-native assistant content, replayed as-is on the next turn
 
     @classmethod
     def system(cls, content: str) -> Message:
@@ -40,8 +41,10 @@ class Message:
         return cls("user", content)
 
     @classmethod
-    def assistant(cls, content: str = "", tool_calls: list[ToolCall] | None = None) -> Message:
-        return cls("assistant", content, tool_calls or [])
+    def assistant(
+        cls, content: str = "", tool_calls: list[ToolCall] | None = None, raw: Any = None
+    ) -> Message:
+        return cls("assistant", content, tool_calls or [], raw=raw)
 
     @classmethod
     def tool(cls, tool_call_id: str, content: str) -> Message:
@@ -52,6 +55,7 @@ class Message:
 class LLMResponse:
     content: str = ""
     tool_calls: list[ToolCall] = field(default_factory=list)
+    raw: Any = None
 
 
 class LLMError(Exception):
