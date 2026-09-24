@@ -15,6 +15,7 @@ from app.llm.base import (
     LLMUnavailableError,
     Message,
     ToolCall,
+    ToolChoice,
     ToolSpec,
 )
 from app.llm.output import CORRECTION_PREFIX
@@ -95,6 +96,7 @@ CATEGORY_LABELS = {
 class MockCall:
     messages: list[Message]
     tools: list[ToolSpec] | None
+    tool_choice: ToolChoice
     output_schema: type[BaseModel] | None
 
 
@@ -122,9 +124,10 @@ class MockLLMProvider(LLMProvider):
         messages: list[Message],
         *,
         tools: list[ToolSpec] | None = None,
+        tool_choice: ToolChoice = "auto",
         output_schema: type[BaseModel] | None = None,
     ) -> LLMResponse:
-        self.calls.append(MockCall(list(messages), tools, output_schema))
+        self.calls.append(MockCall(list(messages), tools, tool_choice, output_schema))
         if self.latency:
             await asyncio.sleep(self.latency)
         if self._script:
@@ -135,7 +138,7 @@ class MockLLMProvider(LLMProvider):
         if output_schema is DisputeEnrichment:
             self._maybe_fail()
             return LLMResponse(content=_enrich(messages).model_dump_json())
-        return self._triage(messages, tools or [])
+        return self._triage(messages, tools if tool_choice == "auto" else None)
 
     def _maybe_fail(self) -> None:
         if self._rng.random() >= self.failure_rate:
@@ -144,13 +147,13 @@ class MockLLMProvider(LLMProvider):
             raise LLMTimeoutError("simulated timeout")
         raise LLMUnavailableError("simulated upstream 503")
 
-    def _triage(self, messages: list[Message], tools: list[ToolSpec]) -> LLMResponse:
+    def _triage(self, messages: list[Message], tools: list[ToolSpec] | None) -> LLMResponse:
         text = _customer_text(messages).lower()
         intent, confidence = _classify(text)
         results = _tool_results(messages)
 
         wanted = TOOL_FOR_INTENT.get(intent)
-        if wanted and not results and any(t.name == wanted[0] for t in tools):
+        if wanted and not results and any(t.name == wanted[0] for t in tools or []):
             name, args = wanted
             return LLMResponse(tool_calls=[ToolCall(f"call_{len(self.calls)}", name, args)])
 

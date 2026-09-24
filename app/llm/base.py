@@ -7,6 +7,7 @@ from typing import Any, Literal
 from pydantic import BaseModel
 
 Role = Literal["system", "user", "assistant", "tool"]
+ToolChoice = Literal["auto", "none"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -75,6 +76,13 @@ class InvalidOutputError(LLMError):
     """The model answered, but not in the shape we asked for."""
 
 
+def status_error(status_code: int, message: str) -> LLMError:
+    """Map a provider's HTTP error status to our error types."""
+    if status_code in (408, 409, 429) or status_code >= 500:
+        return LLMUnavailableError(f"HTTP {status_code}: {message}")
+    return LLMRequestError(f"HTTP {status_code}: {message}")
+
+
 class LLMProvider(ABC):
     @abstractmethod
     async def complete(
@@ -82,12 +90,14 @@ class LLMProvider(ABC):
         messages: list[Message],
         *,
         tools: list[ToolSpec] | None = None,
+        tool_choice: ToolChoice = "auto",
         output_schema: type[BaseModel] | None = None,
     ) -> LLMResponse:
         """One model turn. Implementations raise LLMError subclasses, never SDK exceptions.
 
-        `output_schema` is the shape the caller will validate the reply against; providers
-        may use it to request JSON output.
+        `tool_choice="none"` keeps the tools visible (the history may reference them) but
+        asks for a final answer. `output_schema` is the shape the caller will validate the
+        reply against; providers may use it to request JSON output.
         """
 
     async def aclose(self) -> None:

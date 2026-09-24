@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -11,9 +11,12 @@ class Settings(BaseSettings):
     port: int = 8000
     log_level: str = "info"
 
-    llm_provider: Literal["mock"] = "mock"
+    llm_provider: Literal["mock", "openai", "ollama"] = "mock"
+    llm_model: str | None = None
+    llm_base_url: str | None = None
     llm_timeout_seconds: float = Field(10.0, gt=0)
     chat_timeout_seconds: float = Field(15.0, gt=0)
+    openai_api_key: SecretStr | None = None
 
     mock_latency_seconds: float = Field(0.0, ge=0)
     mock_failure_rate: float = Field(0.2, ge=0, le=1)

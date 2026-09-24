@@ -50,7 +50,7 @@ def test_tool_loop_is_bounded(chat, llm):
 
     assert body["fallback"] is False
     assert body["tools_used"] == ["get_fee_schedule"] * 3
-    assert llm.calls[-1].tools is None
+    assert llm.calls[-1].tool_choice == "none"
 
 
 def test_model_cannot_choose_the_customer():

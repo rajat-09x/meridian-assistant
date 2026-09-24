@@ -101,8 +101,10 @@ class TriageService:
             rejected = [Message.assistant(reply.content)] if reply.content else []
             messages = [*messages, *rejected, correction_message(exc)]
 
-        # No tools on the retry, so the model has to answer.
-        reply = await self._llm.complete(messages, output_schema=TriageResult)
+        # tool_choice="none": the model has to answer now instead of calling more tools.
+        reply = await self._llm.complete(
+            messages, tools=TOOLS, tool_choice="none", output_schema=TriageResult
+        )
         return parse_output(reply.content, TriageResult)
 
 
