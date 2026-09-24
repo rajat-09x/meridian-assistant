@@ -115,7 +115,7 @@ class JobStore:
     def complete(self, job_id: str, attempts: int, enrichment: DisputeEnrichment) -> None:
         self._finish(job_id, DisputeStatus.DONE, attempts, enrichment=enrichment)
 
-    def fail(self, job_id: str, attempts: int, error: str) -> None:
+    def fail(self, job_id: str, error: str, attempts: int | None = None) -> None:
         self._finish(job_id, DisputeStatus.FAILED, attempts, error=error)
 
     def requeue(self, job_id: str) -> DisputeJob | None:
@@ -167,7 +167,7 @@ class JobStore:
         self,
         job_id: str,
         status: DisputeStatus,
-        attempts: int,
+        attempts: int | None,
         *,
         enrichment: DisputeEnrichment | None = None,
         error: str | None = None,
@@ -177,7 +177,7 @@ class JobStore:
             self._db.execute(
                 """
                 UPDATE dispute_jobs
-                SET status = ?, attempts = ?, enrichment = ?,
+                SET status = ?, attempts = COALESCE(?, attempts), enrichment = ?,
                     last_error = COALESCE(?, last_error), finished_at = ?, updated_at = ?
                 WHERE job_id = ? AND status = ?
                 """,

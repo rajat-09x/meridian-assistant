@@ -1,14 +1,24 @@
 import asyncio
 import json
+import random
 from collections import deque
 from dataclasses import dataclass
+from decimal import Decimal
 from typing import Any
 
 from pydantic import BaseModel
 
-from app.llm.base import LLMProvider, LLMResponse, Message, ToolCall, ToolSpec
+from app.llm.base import (
+    LLMProvider,
+    LLMResponse,
+    LLMTimeoutError,
+    LLMUnavailableError,
+    Message,
+    ToolCall,
+    ToolSpec,
+)
 from app.llm.output import CORRECTION_PREFIX
-from app.schemas import Intent, TriageResult
+from app.schemas import DisputeCategory, DisputeEnrichment, Intent, RiskLevel, TriageResult
 
 # First match wins, so the more specific intents come first.
 INTENT_KEYWORDS: list[tuple[Intent, tuple[str, ...]]] = [
@@ -58,6 +68,28 @@ FEE_KEYWORDS = {
     "monthly": "monthly_maintenance",
 }
 
+CATEGORY_KEYWORDS: list[tuple[DisputeCategory, tuple[str, ...]]] = [
+    (
+        DisputeCategory.UNAUTHORIZED_CHARGE,
+        ("unauthori", "didn't make", "did not make", "don't recognize", "fraud", "stolen"),
+    ),
+    (
+        DisputeCategory.BILLING_ERROR,
+        ("twice", "double", "duplicate", "wrong amount", "overcharged", "after cancel"),
+    ),
+    (
+        DisputeCategory.MERCHANT_DISPUTE,
+        ("never arrived", "never received", "not received", "defective", "not as described"),
+    ),
+]
+
+CATEGORY_LABELS = {
+    DisputeCategory.UNAUTHORIZED_CHARGE: "Unauthorized charge",
+    DisputeCategory.BILLING_ERROR: "Billing error",
+    DisputeCategory.MERCHANT_DISPUTE: "Merchant dispute",
+    DisputeCategory.OTHER: "Dispute",
+}
+
 
 @dataclass
 class MockCall:
@@ -67,12 +99,20 @@ class MockCall:
 
 
 class MockLLMProvider(LLMProvider):
-    """Deterministic keyword-based model. Tests can queue canned replies with `script()`."""
+    """Deterministic keyword-based model. Tests can queue canned replies with `script()`.
 
-    def __init__(self, latency: float = 0.0) -> None:
+    `failure_rate` makes dispute enrichment calls fail at random (half timeouts, half
+    upstream errors) to exercise the worker retries. Pass `seed` for a repeatable run.
+    """
+
+    def __init__(
+        self, latency: float = 0.0, failure_rate: float = 0.0, seed: int | None = None
+    ) -> None:
         self.latency = latency
+        self.failure_rate = failure_rate
         self.calls: list[MockCall] = []
         self._script: deque[str | LLMResponse | Exception] = deque()
+        self._rng = random.Random(seed)
 
     def script(self, *replies: str | LLMResponse | Exception) -> None:
         self._script.extend(replies)
@@ -92,7 +132,17 @@ class MockLLMProvider(LLMProvider):
             if isinstance(reply, Exception):
                 raise reply
             return reply if isinstance(reply, LLMResponse) else LLMResponse(content=reply)
+        if output_schema is DisputeEnrichment:
+            self._maybe_fail()
+            return LLMResponse(content=_enrich(messages).model_dump_json())
         return self._triage(messages, tools or [])
+
+    def _maybe_fail(self) -> None:
+        if self._rng.random() >= self.failure_rate:
+            return
+        if self._rng.random() < 0.5:
+            raise LLMTimeoutError("simulated timeout")
+        raise LLMUnavailableError("simulated upstream 503")
 
     def _triage(self, messages: list[Message], tools: list[ToolSpec]) -> LLMResponse:
         text = _customer_text(messages).lower()
@@ -134,6 +184,28 @@ def _action(intent: Intent, text: str, data: dict[str, Any]) -> str:
         if fee:
             return f"Explain the {fee.replace('_', ' ')} fee: {data['fees'][fee]}."
     return ACTIONS[intent]
+
+
+def _enrich(messages: list[Message]) -> DisputeEnrichment:
+    dispute = json.loads(_customer_text(messages))
+    reason = " ".join(dispute["dispute_reason"].split())
+    amount = Decimal(dispute["amount_usd"])
+
+    category = next(
+        (c for c, words in CATEGORY_KEYWORDS if any(w in reason.lower() for w in words)),
+        DisputeCategory.OTHER,
+    )
+    if category is DisputeCategory.UNAUTHORIZED_CHARGE or amount > 1000:
+        risk = RiskLevel.HIGH
+    elif amount >= 200:
+        risk = RiskLevel.MEDIUM
+    else:
+        risk = RiskLevel.LOW
+
+    if len(reason) > 80:
+        reason = reason[:77] + "..."
+    summary = f"{CATEGORY_LABELS[category]} on {dispute['transaction_id']} ({amount} USD): {reason}"
+    return DisputeEnrichment(risk_level=risk, dispute_category=category, summary=summary)
 
 
 def _customer_text(messages: list[Message]) -> str:

@@ -61,7 +61,7 @@ def test_complete_and_fail(store):
 
     store.record_failure(ok.job_id, 1, "timeout")
     store.complete(ok.job_id, 2, ENRICHMENT)
-    store.fail(bad.job_id, 3, "upstream 503")
+    store.fail(bad.job_id, "upstream 503", attempts=3)
 
     done = store.get(ok.job_id)
     assert done.status is DisputeStatus.DONE
@@ -80,7 +80,7 @@ def test_only_failed_jobs_can_be_requeued(store):
     assert store.requeue(job.job_id) is None
 
     store.claim(job.job_id)
-    store.fail(job.job_id, 3, "boom")
+    store.fail(job.job_id, "boom", attempts=3)
     requeued = store.requeue(job.job_id)
 
     assert requeued.status is DisputeStatus.QUEUED
