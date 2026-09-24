@@ -2,6 +2,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.config import Settings
+from app.llm.mock import MockLLMProvider
 from app.main import create_app
 
 
@@ -11,6 +12,11 @@ def settings() -> Settings:
 
 
 @pytest.fixture
-def client(settings: Settings):
-    with TestClient(create_app(settings)) as c:
+def llm() -> MockLLMProvider:
+    return MockLLMProvider()
+
+
+@pytest.fixture
+def client(settings: Settings, llm: MockLLMProvider):
+    with TestClient(create_app(settings, llm=llm)) as c:
         yield c

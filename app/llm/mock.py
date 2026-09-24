@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from pydantic import BaseModel
 
 from app.llm.base import LLMProvider, LLMResponse, Message, ToolSpec
+from app.llm.output import CORRECTION_PREFIX
 from app.schemas import Intent, TriageResult
 
 # First match wins, so the more specific intents come first.
@@ -76,7 +77,7 @@ class MockLLMProvider(LLMProvider):
         return LLMResponse(content=self._triage(messages).model_dump_json())
 
     def _triage(self, messages: list[Message]) -> TriageResult:
-        text = _last_user_text(messages).lower()
+        text = _customer_text(messages).lower()
         for intent, keywords in INTENT_KEYWORDS:
             if any(k in text for k in keywords):
                 return TriageResult(
@@ -89,5 +90,9 @@ class MockLLMProvider(LLMProvider):
         )
 
 
-def _last_user_text(messages: list[Message]) -> str:
-    return next((m.content for m in reversed(messages) if m.role == "user"), "")
+def _customer_text(messages: list[Message]) -> str:
+    """Latest user message, skipping our own correction prompts."""
+    for m in reversed(messages):
+        if m.role == "user" and not m.content.startswith(CORRECTION_PREFIX):
+            return m.content
+    return ""

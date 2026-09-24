@@ -1,7 +1,17 @@
 from enum import StrEnum
-from typing import Any
+from typing import Annotated, Any
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, StringConstraints, field_validator
+
+Identifier = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_-]+$"
+    ),
+]
+MessageText = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)
+]
 
 
 class Intent(StrEnum):
@@ -26,3 +36,19 @@ class TriageResult(BaseModel):
     @classmethod
     def _one_line(cls, v: Any) -> Any:
         return " ".join(v.split()) if isinstance(v, str) else v
+
+
+class ChatRequest(BaseModel):
+    customer_id: Identifier = Field(examples=["cust_001"])
+    session_id: Identifier = Field(examples=["sess_42"])
+    message: MessageText = Field(examples=["What's the balance on my checking account?"])
+
+
+class ChatResponse(BaseModel):
+    session_id: str
+    intent: Intent
+    confidence_score: float
+    suggested_action: str
+    fallback: bool = Field(
+        description="True when the model failed and a safe default was returned."
+    )
