@@ -20,3 +20,12 @@ def llm() -> MockLLMProvider:
 def client(settings: Settings, llm: MockLLMProvider):
     with TestClient(create_app(settings, llm=llm)) as c:
         yield c
+
+
+@pytest.fixture
+def chat(client: TestClient):
+    def send(message: str, session: str = "sess_1", customer: str = "cust_001"):
+        payload = {"customer_id": customer, "session_id": session, "message": message}
+        return client.post("/assistant/chat", json=payload)
+
+    return send

@@ -49,6 +49,7 @@ class ChatResponse(BaseModel):
     intent: Intent
     confidence_score: float
     suggested_action: str
+    tools_used: list[str] = Field(default_factory=list)
     fallback: bool = Field(
         description="True when the model failed and a safe default was returned."
     )
