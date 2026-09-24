@@ -1,0 +1,94 @@
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from dataclasses import dataclass, field
+from typing import Any, Literal
+
+from pydantic import BaseModel
+
+Role = Literal["system", "user", "assistant", "tool"]
+
+
+@dataclass(frozen=True, slots=True)
+class ToolSpec:
+    name: str
+    description: str
+    parameters: dict[str, Any]
+
+
+@dataclass(frozen=True, slots=True)
+class ToolCall:
+    id: str
+    name: str
+    arguments: dict[str, Any]
+
+
+@dataclass(slots=True)
+class Message:
+    role: Role
+    content: str = ""
+    tool_calls: list[ToolCall] = field(default_factory=list)
+    tool_call_id: str | None = None
+
+    @classmethod
+    def system(cls, content: str) -> Message:
+        return cls("system", content)
+
+    @classmethod
+    def user(cls, content: str) -> Message:
+        return cls("user", content)
+
+    @classmethod
+    def assistant(cls, content: str = "", tool_calls: list[ToolCall] | None = None) -> Message:
+        return cls("assistant", content, tool_calls or [])
+
+    @classmethod
+    def tool(cls, tool_call_id: str, content: str) -> Message:
+        return cls("tool", content, tool_call_id=tool_call_id)
+
+
+@dataclass(slots=True)
+class LLMResponse:
+    content: str = ""
+    tool_calls: list[ToolCall] = field(default_factory=list)
+
+
+class LLMError(Exception):
+    retryable = True
+
+
+class LLMTimeoutError(LLMError):
+    pass
+
+
+class LLMUnavailableError(LLMError):
+    """Connection problems, rate limits, 5xx."""
+
+
+class LLMRequestError(LLMError):
+    """The provider rejected the request (bad key, bad params). Retrying won't help."""
+
+    retryable = False
+
+
+class InvalidOutputError(LLMError):
+    """The model answered, but not in the shape we asked for."""
+
+
+class LLMProvider(ABC):
+    @abstractmethod
+    async def complete(
+        self,
+        messages: list[Message],
+        *,
+        tools: list[ToolSpec] | None = None,
+        output_schema: type[BaseModel] | None = None,
+    ) -> LLMResponse:
+        """One model turn. Implementations raise LLMError subclasses, never SDK exceptions.
+
+        `output_schema` is the shape the caller will validate the reply against; providers
+        may use it to request JSON output.
+        """
+
+    async def aclose(self) -> None:
+        return None
