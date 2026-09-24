@@ -6,6 +6,11 @@ from fastapi import FastAPI
 from app.chat import router as chat
 from app.chat.service import TriageService
 from app.config import Settings
+from app.disputes import router as disputes
+from app.disputes.enrichment import DisputeEnricher
+from app.disputes.service import DisputeService
+from app.disputes.store import JobStore
+from app.disputes.worker import WorkerPool
 from app.llm import create_provider
 from app.llm.base import LLMProvider
 
@@ -18,14 +23,29 @@ def create_app(settings: Settings | None = None, llm: LLMProvider | None = None)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        logger.info("using LLM provider %s", type(llm).__name__)
-        yield
-        await llm.aclose()
+        store = JobStore(settings.database_path)
+        pool = WorkerPool(
+            store,
+            DisputeEnricher(llm, timeout=settings.llm_timeout_seconds),
+            workers=settings.worker_count,
+            max_attempts=settings.max_attempts,
+            backoff_base=settings.retry_backoff_seconds,
+        )
+        app.state.triage = TriageService(llm, timeout=settings.chat_timeout_seconds)
+        app.state.disputes = DisputeService(store, pool)
+        await pool.start()
+        logger.info("started with %s and %d workers", type(llm).__name__, settings.worker_count)
+        try:
+            yield
+        finally:
+            await pool.stop()
+            await llm.aclose()
+            store.close()
 
     app = FastAPI(title="Meridian Assistant", version="0.1.0", lifespan=lifespan)
     app.state.settings = settings
-    app.state.triage = TriageService(llm, timeout=settings.chat_timeout_seconds)
     app.include_router(chat.router)
+    app.include_router(disputes.router)
 
     @app.get("/health", tags=["ops"])
     async def health() -> dict[str, str]:

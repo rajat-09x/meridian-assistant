@@ -12,6 +12,14 @@ class Settings(BaseSettings):
     log_level: str = "info"
 
     llm_provider: Literal["mock"] = "mock"
+    llm_timeout_seconds: float = Field(10.0, gt=0)
     chat_timeout_seconds: float = Field(15.0, gt=0)
 
     mock_latency_seconds: float = Field(0.0, ge=0)
+    mock_failure_rate: float = Field(0.2, ge=0, le=1)
+    mock_seed: int | None = None
+
+    database_path: str = "meridian.db"
+    worker_count: int = Field(4, ge=1)
+    max_attempts: int = Field(3, ge=1)
+    retry_backoff_seconds: float = Field(0.5, gt=0)
