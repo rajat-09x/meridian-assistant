@@ -61,7 +61,7 @@ POST /disputes       -> DisputeService -> JobStore (SQLite)
                                             -> DisputeEnricher -> LLMProvider
 ```
 
-- `app/llm`: the `LLMProvider` interface with `MockLLMProvider`, `OpenAIProvider` (OpenAI and Ollama) and `AnthropicProvider`.
+- `app/llm`: the `LLMProvider` interface, `MockLLMProvider`, and `RealLLMProvider` with two implementations: `OpenAIProvider` (OpenAI and Ollama) and `AnthropicProvider`.
 - `app/chat`: triage service, tools, route.
 - `app/disputes`: job store, worker pool, enrichment, and the `/disputes` and `/stats` routes.
 

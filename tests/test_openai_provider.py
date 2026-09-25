@@ -11,6 +11,7 @@ from app.llm.base import (
     LLMTimeoutError,
     LLMUnavailableError,
     Message,
+    RealLLMProvider,
     ToolCall,
 )
 from app.llm.openai_provider import OpenAIProvider
@@ -148,4 +149,5 @@ def test_factory_points_ollama_at_localhost():
     llm = create_provider(Settings(_env_file=None, llm_provider="ollama"))
 
     assert isinstance(llm, OpenAIProvider)
+    assert isinstance(llm, RealLLMProvider)
     assert str(llm._client.base_url).startswith("http://localhost:11434/v1")

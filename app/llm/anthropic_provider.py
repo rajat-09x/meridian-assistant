@@ -4,12 +4,12 @@ import anthropic
 from pydantic import BaseModel
 
 from app.llm.base import (
-    LLMProvider,
     LLMRequestError,
     LLMResponse,
     LLMTimeoutError,
     LLMUnavailableError,
     Message,
+    RealLLMProvider,
     ToolCall,
     ToolChoice,
     ToolSpec,
@@ -24,7 +24,7 @@ REFUSAL_FALLBACK_MODELS = {"claude-opus-5", "claude-fable-5-1"}
 REFUSAL_FALLBACK_BETA = "server-side-fallback-2026-07-01"
 
 
-class AnthropicProvider(LLMProvider):
+class AnthropicProvider(RealLLMProvider):
     """Claude via the Messages API, with native JSON-schema output."""
 
     def __init__(
@@ -106,9 +106,6 @@ class AnthropicProvider(LLMProvider):
         ]
         # Thinking blocks must go back unchanged alongside the tool results, so keep the turn.
         return LLMResponse(content=text, tool_calls=calls, raw=resp.content)
-
-    async def aclose(self) -> None:
-        await self._client.close()
 
 
 def _messages(messages: list[Message]) -> list[dict[str, Any]]:

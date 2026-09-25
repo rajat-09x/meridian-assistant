@@ -6,11 +6,11 @@ import openai
 from pydantic import BaseModel
 
 from app.llm.base import (
-    LLMProvider,
     LLMResponse,
     LLMTimeoutError,
     LLMUnavailableError,
     Message,
+    RealLLMProvider,
     ToolCall,
     ToolChoice,
     ToolSpec,
@@ -23,7 +23,7 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-class OpenAIProvider(LLMProvider):
+class OpenAIProvider(RealLLMProvider):
     """Chat Completions API: OpenAI itself, or anything compatible with it (e.g. Ollama)."""
 
     def __init__(
@@ -92,9 +92,6 @@ class OpenAIProvider(LLMProvider):
             if c.type == "function"
         ]
         return LLMResponse(content=msg.content or "", tool_calls=calls)
-
-    async def aclose(self) -> None:
-        await self._client.close()
 
 
 def _tool(spec: ToolSpec) -> dict[str, Any]:

@@ -106,3 +106,12 @@ class LLMProvider(ABC):
 
     async def aclose(self) -> None:
         return None
+
+
+class RealLLMProvider(LLMProvider):
+    """Base for providers that call a real model API; LLM_PROVIDER picks the subclass."""
+
+    _client: Any
+
+    async def aclose(self) -> None:
+        await self._client.close()
