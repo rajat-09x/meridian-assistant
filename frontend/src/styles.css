@@ -594,6 +594,11 @@ textarea:focus {
   color: var(--pink-text);
 }
 
+.intent-general_faq {
+  background: var(--panel);
+  color: var(--ink-2);
+}
+
 .risk-low,
 .pill-done {
   background: var(--good-soft);

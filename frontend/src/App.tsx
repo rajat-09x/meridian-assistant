@@ -210,7 +210,7 @@ export default function App() {
             />
           </div>
           <div className="page" hidden={tab !== 'chat'}>
-            <ChatTab customer={customer} />
+            <ChatTab customer={customer} onSetup={() => setTab('customers')} />
           </div>
           <div className="page" hidden={tab !== 'disputes'}>
             <DisputesTab
