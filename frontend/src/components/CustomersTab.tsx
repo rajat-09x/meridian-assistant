@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { api, errorText } from '../api'
 import { money, when } from '../format'
 import type { AccountType, Customer, Transaction } from '../types'
-import { Empty, ErrorText } from './ui'
+import { Button, Empty, ErrorText } from './ui'
+import './CustomersTab.css'
 
 const MERCHANTS = ['Amazon', 'Uber', 'Netflix', 'Shell', 'Starbucks', 'Apple Store']
 
@@ -97,9 +98,9 @@ function NewCustomer({ onCreated }: { onCreated: (customerId: string) => Promise
           required
         />
       </label>
-      <button type="submit" disabled={busy}>
+      <Button type="submit" busy={busy}>
         Create customer
-      </button>
+      </Button>
       <ErrorText error={error} />
     </form>
   )
@@ -195,9 +196,9 @@ function CustomerDetail({ customer, onChanged, onDispute }: DetailProps) {
                     <td className="muted">{accountType(t.account_id)}</td>
                     <td className="num">{money(t.amount)}</td>
                     <td className="actions">
-                      <button type="button" className="ghost" onClick={() => onDispute(t.transaction_id)}>
+                      <Button variant="secondary" size="sm" onClick={() => onDispute(t.transaction_id)}>
                         Dispute
-                      </button>
+                      </Button>
                     </td>
                   </tr>
                 ))}
@@ -251,9 +252,9 @@ function OpenAccount({ customerId, onOpened }: { customerId: string; onOpened: (
           required
         />
       </label>
-      <button type="submit" disabled={busy}>
+      <Button type="submit" busy={busy}>
         Open account
-      </button>
+      </Button>
       <ErrorText error={error} />
     </form>
   )
@@ -320,9 +321,9 @@ function NewPayment({ customer, onPosted }: { customer: Customer; onPosted: () =
           required
         />
       </label>
-      <button type="submit" disabled={busy}>
+      <Button type="submit" busy={busy}>
         Post payment
-      </button>
+      </Button>
       <ErrorText error={error} />
     </form>
   )

@@ -1,61 +1,92 @@
+import { ChevronDown, Eraser, SquareTerminal, X } from 'lucide-react'
 import { useState } from 'react'
 import { apiLog } from '../api'
 import { useApiLog } from '../hooks'
-import { Empty } from './ui'
+import { Json } from './ui'
+import './ApiLog.css'
 
 const tone = (status: number | null) =>
   status === null || status >= 500 ? 'err' : status >= 400 ? 'warn' : 'ok'
 
-const pretty = (value: unknown) =>
-  typeof value === 'string' ? value : JSON.stringify(value, null, 2)
-
-export function ApiLog() {
+export function ApiLog({ onClose }: { onClose: () => void }) {
   const calls = useApiLog()
   const [open, setOpen] = useState<number | null>(null)
 
   return (
-    <aside className="card api-log" aria-label="API calls">
-      <div className="card-head">
-        <h2>API calls</h2>
-        {calls.length > 0 && (
-          <button type="button" className="ghost" onClick={() => apiLog.clear()}>
-            Clear
-          </button>
-        )}
-      </div>
-      {calls.length === 0 ? (
-        <Empty>Requests sent from this page show up here with their status and bodies.</Empty>
-      ) : (
-        <ul className="calls">
-          {calls.map((call) => (
-            <li key={call.id}>
-              <button
-                type="button"
-                className="call"
-                aria-expanded={open === call.id}
-                onClick={() => setOpen(open === call.id ? null : call.id)}
-              >
-                <span className={`code code-${tone(call.status)}`}>{call.status ?? 'ERR'}</span>
-                <span className="mono">{call.method}</span>
-                <span className="mono path">{call.path}</span>
-                <span className="muted small">{call.ms} ms</span>
+    <>
+      <div className="console-backdrop" onClick={onClose} aria-hidden />
+      <aside className="console" aria-label="API console">
+        <header className="console-head">
+          <span className="console-title">
+            <SquareTerminal size={18} aria-hidden />
+            API console
+          </span>
+          <div className="console-actions">
+            {calls.length > 0 && (
+              <button type="button" className="console-btn" onClick={() => apiLog.clear()}>
+                <Eraser size={15} aria-hidden />
+                Clear
               </button>
-              {open === call.id && (
-                <div className="call-body">
-                  {call.request !== undefined && (
-                    <>
-                      <p className="muted small">Request</p>
-                      <pre className="json">{pretty(call.request)}</pre>
-                    </>
+            )}
+            <button
+              type="button"
+              className="console-btn console-close"
+              aria-label="Close API console"
+              onClick={onClose}
+            >
+              <X size={17} aria-hidden />
+            </button>
+          </div>
+        </header>
+        <p className="console-hint">
+          Requests this page sends, newest first. Click one to see its bodies. Background polling
+          is left out.
+        </p>
+        {calls.length === 0 ? (
+          <div className="console-empty">
+            <p>$ waiting for requests…</p>
+            <p>Create a customer, send a chat message or file a dispute.</p>
+          </div>
+        ) : (
+          <ul className="calls">
+            {calls.map((call) => {
+              const expanded = open === call.id
+              return (
+                <li key={call.id} className={expanded ? 'call open' : 'call'}>
+                  <button
+                    type="button"
+                    className="call-row"
+                    aria-expanded={expanded}
+                    onClick={() => setOpen(expanded ? null : call.id)}
+                  >
+                    <span className={`method method-${call.method.toLowerCase()}`}>
+                      {call.method}
+                    </span>
+                    <span className="call-path">{call.path}</span>
+                    <span className={`status status-${tone(call.status)}`}>
+                      {call.status ?? 'ERR'}
+                    </span>
+                    <span className="call-ms">{call.ms} ms</span>
+                    <ChevronDown size={15} className="call-chevron" aria-hidden />
+                  </button>
+                  {expanded && (
+                    <div className="call-body">
+                      {call.request !== undefined && (
+                        <>
+                          <p className="call-label">Request body</p>
+                          <Json value={call.request} />
+                        </>
+                      )}
+                      <p className="call-label">Response</p>
+                      <Json value={call.response} />
+                    </div>
                   )}
-                  <p className="muted small">Response</p>
-                  <pre className="json">{pretty(call.response)}</pre>
-                </div>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
-    </aside>
+                </li>
+              )
+            })}
+          </ul>
+        )}
+      </aside>
+    </>
   )
 }

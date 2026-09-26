@@ -3,6 +3,7 @@ import { api, errorText } from '../api'
 import { usePolling } from '../hooks'
 import type { JobStatus, Stats } from '../types'
 import { Empty, ErrorText, StatusPill } from './ui'
+import './StatsTab.css'
 
 const STATUSES: JobStatus[] = ['QUEUED', 'RUNNING', 'DONE', 'FAILED']
 
@@ -60,7 +61,7 @@ export function StatsTab({ active }: { active: boolean }) {
       {total > 0 && (
         <div className="status-bar" role="img" aria-label="Share of jobs in each status">
           {STATUSES.filter((s) => counts[s] > 0).map((s) => (
-            <span key={s} className={`seg seg-${s.toLowerCase()}`} style={{ flexGrow: counts[s] }} />
+            <span key={s} className={`bar bar-${s.toLowerCase()}`} style={{ flexGrow: counts[s] }} />
           ))}
         </div>
       )}

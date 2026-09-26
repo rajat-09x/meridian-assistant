@@ -3,7 +3,8 @@ import { api, errorText } from '../api'
 import { label, money, secondsBetween, shortId, when } from '../format'
 import { usePolling } from '../hooks'
 import type { Customer, DisputeJob, JobStatus, Transaction } from '../types'
-import { Empty, RiskBadge, StatusPill } from './ui'
+import { Button, Empty, RiskBadge, StatusPill } from './ui'
+import './DisputesTab.css'
 
 const FILTERS: (JobStatus | 'ALL')[] = ['ALL', 'QUEUED', 'RUNNING', 'DONE', 'FAILED']
 const REASONS = [
@@ -175,9 +176,9 @@ function Disputes({ customer, active, preselect, onPreselectUsed }: Props & { cu
                 Sends <code>POST /disputes</code> for <span className="mono">{transactionId}</span>{' '}
                 with its amount. Send the same payment twice to see idempotency.
               </span>
-              <button type="submit" disabled={busy || !selected}>
+              <Button type="submit" busy={busy} disabled={!selected}>
                 Submit dispute
-              </button>
+              </Button>
             </div>
           </form>
         )}
@@ -233,9 +234,9 @@ function Disputes({ customer, active, preselect, onPreselectUsed }: Props & { cu
             <h2>
               <code>GET /disputes/{shortId(inspected.job_id)}…</code>
             </h2>
-            <button type="button" className="ghost" onClick={() => setInspected(null)}>
+            <Button variant="secondary" size="sm" onClick={() => setInspected(null)}>
               Close
-            </button>
+            </Button>
           </div>
           <pre className="json">{JSON.stringify(inspected, null, 2)}</pre>
         </section>
@@ -278,13 +279,13 @@ function JobRow({ job, merchant, onRetry, onInspect }: RowProps) {
       </div>
       <div className="job-actions">
         {job.status === 'FAILED' && (
-          <button type="button" onClick={() => onRetry(job.job_id)}>
+          <Button size="sm" onClick={() => onRetry(job.job_id)}>
             Retry
-          </button>
+          </Button>
         )}
-        <button type="button" className="ghost" onClick={() => onInspect(job.job_id)}>
+        <Button variant="secondary" size="sm" onClick={() => onInspect(job.job_id)}>
           JSON
-        </button>
+        </Button>
       </div>
     </li>
   )

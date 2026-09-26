@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { api, errorText } from '../api'
 import { newSessionId } from '../format'
 import type { ChatReply, Customer } from '../types'
-import { Empty, IntentBadge } from './ui'
+import { Button, Empty, IntentBadge } from './ui'
+import './ChatTab.css'
 
 const EXAMPLES = [
   "What's my balance?",
@@ -86,9 +87,9 @@ export function ChatTab({ customer }: { customer: Customer | null }) {
             as context.
           </p>
         </div>
-        <button type="button" className="ghost" onClick={restart}>
+        <Button variant="secondary" size="sm" onClick={restart}>
           New session
-        </button>
+        </Button>
       </div>
 
       <div className="conversation" aria-live="polite">
@@ -126,9 +127,9 @@ export function ChatTab({ customer }: { customer: Customer | null }) {
           maxLength={2000}
           autoComplete="off"
         />
-        <button type="submit" disabled={busy || !text.trim()}>
+        <Button type="submit" busy={busy} disabled={!text.trim()}>
           Send
-        </button>
+        </Button>
       </form>
     </section>
   )
@@ -146,7 +147,7 @@ function Reply({ reply }: { reply: ChatReply }) {
           </span>
           {reply.confidence_score.toFixed(2)}
         </span>
-        {reply.fallback && <span className="badge fallback">fallback</span>}
+        {reply.fallback && <span className="badge badge-warn">fallback</span>}
       </div>
       <p>{reply.suggested_action}</p>
       {reply.tools_used.length > 0 && (
