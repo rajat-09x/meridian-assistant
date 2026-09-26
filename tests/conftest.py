@@ -52,3 +52,25 @@ def wait_for_status(client: TestClient):
             time.sleep(0.01)
 
     return wait
+
+
+@pytest.fixture
+def make_customer(client: TestClient):
+    """Create a customer with one account per balance; payments go to the first account."""
+
+    def make(name: str = "Asha Rao", balances=(2450.10,), payments=()) -> str:
+        customer_id = client.post("/customers", json={"name": name}).json()["customer_id"]
+        account_ids = [
+            client.post(
+                f"/customers/{customer_id}/accounts", json={"opening_balance": balance}
+            ).json()["account_id"]
+            for balance in balances
+        ]
+        for merchant, amount in payments:
+            client.post(
+                f"/customers/{customer_id}/transactions",
+                json={"account_id": account_ids[0], "merchant": merchant, "amount": amount},
+            )
+        return customer_id
+
+    return make

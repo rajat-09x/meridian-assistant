@@ -5,6 +5,7 @@ from fastapi import FastAPI
 
 from app.chat import router as chat
 from app.chat.service import TriageService
+from app.chat.tools import BankTools
 from app.config import Settings
 from app.customers import router as customers
 from app.customers.store import CustomerStore
@@ -28,7 +29,8 @@ def create_app(settings: Settings | None = None, llm: LLMProvider | None = None)
     async def lifespan(app: FastAPI):
         db = Database(settings.database_path)
         store = JobStore(db)
-        app.state.customers = CustomerStore(db)
+        customers = CustomerStore(db)
+        app.state.customers = customers
         pool = WorkerPool(
             store,
             DisputeEnricher(llm, timeout=settings.llm_timeout_seconds),
@@ -36,7 +38,9 @@ def create_app(settings: Settings | None = None, llm: LLMProvider | None = None)
             max_attempts=settings.max_attempts,
             backoff_base=settings.retry_backoff_seconds,
         )
-        app.state.triage = TriageService(llm, timeout=settings.chat_timeout_seconds)
+        app.state.triage = TriageService(
+            llm, BankTools(customers), timeout=settings.chat_timeout_seconds
+        )
         app.state.disputes = DisputeService(store, pool)
         await pool.start()
         logger.info("started with %s and %d workers", type(llm).__name__, settings.worker_count)

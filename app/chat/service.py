@@ -3,7 +3,7 @@ import json
 import logging
 from collections import OrderedDict, deque
 
-from app.chat.tools import TOOLS, run_tool
+from app.chat.tools import BankTools
 from app.llm.base import InvalidOutputError, LLMError, LLMProvider, Message
 from app.llm.output import correction_message, parse_output
 from app.schemas import ChatRequest, ChatResponse, Intent, TriageResult
@@ -56,8 +56,9 @@ class SessionHistory:
 
 
 class TriageService:
-    def __init__(self, llm: LLMProvider, timeout: float) -> None:
+    def __init__(self, llm: LLMProvider, tools: BankTools, timeout: float) -> None:
         self._llm = llm
+        self._tools = tools
         self._timeout = timeout
         self._history = SessionHistory()
 
@@ -83,16 +84,20 @@ class TriageService:
     async def _classify(
         self, messages: list[Message], customer_id: str, tools_used: list[str]
     ) -> TriageResult:
-        reply = await self._llm.complete(messages, tools=TOOLS, output_schema=TriageResult)
+        reply = await self._llm.complete(
+            messages, tools=self._tools.specs, output_schema=TriageResult
+        )
         for _ in range(MAX_TOOL_ROUNDS):
             if not reply.tool_calls:
                 break
             messages = [*messages, Message.assistant(reply.content, reply.tool_calls, reply.raw)]
             for call in reply.tool_calls:
                 tools_used.append(call.name)
-                result = run_tool(call, customer_id)
+                result = self._tools.run(call, customer_id)
                 messages.append(Message.tool(call.id, json.dumps(result)))
-            reply = await self._llm.complete(messages, tools=TOOLS, output_schema=TriageResult)
+            reply = await self._llm.complete(
+                messages, tools=self._tools.specs, output_schema=TriageResult
+            )
 
         try:
             return parse_output(reply.content, TriageResult)
@@ -103,7 +108,7 @@ class TriageService:
 
         # tool_choice="none": the model has to answer now instead of calling more tools.
         reply = await self._llm.complete(
-            messages, tools=TOOLS, tool_choice="none", output_schema=TriageResult
+            messages, tools=self._tools.specs, tool_choice="none", output_schema=TriageResult
         )
         return parse_output(reply.content, TriageResult)
 
