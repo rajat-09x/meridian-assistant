@@ -1,6 +1,6 @@
 # Meridian Assistant
 
-Backend for Meridian Bank's digital assistant: LLM chat triage with read-only tool calls, plus a background pipeline that enriches transaction disputes. By default it uses a keyword-based mock LLM, so it runs offline without API keys.
+Backend for Meridian Bank's digital assistant: LLM chat triage with read-only tool calls, plus a background pipeline that enriches transaction disputes. By default it uses a keyword-based mock LLM, so it runs offline without API keys. A small React console in `frontend/` drives the whole thing for demos.
 
 ## Running it
 
@@ -19,14 +19,37 @@ pip install -r requirements-dev.txt
 pytest
 ```
 
-## Trying it
+## Demo UI
+
+A React console for creating customers, accounts and card payments, chatting as a customer, and filing disputes while watching them move through the pipeline. It needs Node 20.19+ to build:
+
+```bash
+cd frontend && npm install && npm run build && cd ..
+MOCK_LATENCY_SECONDS=1 python -m app      # UI at http://127.0.0.1:8000/
+```
+
+The latency setting only slows the mock down so `QUEUED` and `RUNNING` stay visible for a moment. `docker compose up --build` builds the UI as well. For live reload while editing it, run `npm run dev` in `frontend/`; the UI runs on :5173 and forwards API calls to :8000.
+
+## Trying it with curl
+
+The database starts empty, so create a customer, an account and a card payment first:
+
+```bash
+curl localhost:8000/customers -H 'content-type: application/json' -d '{"name": "Asha Rao"}'
+curl localhost:8000/customers/<customer_id>/accounts -H 'content-type: application/json' \
+  -d '{"type": "checking", "opening_balance": 2500}'
+curl localhost:8000/customers/<customer_id>/transactions -H 'content-type: application/json' \
+  -d '{"account_id": "<account_id>", "merchant": "Amazon", "amount": 129.99}'
+```
+
+Then the endpoints from the brief:
 
 ```bash
 curl localhost:8000/assistant/chat -H 'content-type: application/json' \
-  -d '{"customer_id": "cust_001", "session_id": "s1", "message": "What is my balance?"}'
+  -d '{"customer_id": "<customer_id>", "session_id": "s1", "message": "What is my balance?"}'
 
 curl localhost:8000/disputes -H 'content-type: application/json' \
-  -d '{"customer_id": "cust_001", "transaction_id": "txn_9002", "amount": 129.99,
+  -d '{"customer_id": "<customer_id>", "transaction_id": "<transaction_id>", "amount": 129.99,
        "dispute_reason": "Charged twice for the same order"}'
 
 curl localhost:8000/disputes/<job_id>
@@ -35,7 +58,7 @@ curl -X POST localhost:8000/disputes/<job_id>/retry
 curl localhost:8000/stats
 ```
 
-Seeded customers are `cust_001` and `cust_002`. The mock fails about 20% of enrichment calls on purpose, so some jobs finish with `attempts` above 1 and a `last_error`.
+The mock fails about 20% of enrichment calls on purpose, so some jobs finish with `attempts` above 1 and a `last_error`.
 
 ## Configuration
 
@@ -47,6 +70,7 @@ Environment variables, or a `.env` file (`.env.example` lists everything).
 | `LLM_MODEL` | per provider | `gpt-5.4-mini`, `llama3.2`, `claude-opus-5` |
 | `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` | | only for those providers |
 | `MOCK_FAILURE_RATE` | `0.2` | |
+| `MOCK_LATENCY_SECONDS` | `0` | extra delay per mock call, handy for demos |
 | `WORKER_COUNT`, `MAX_ATTEMPTS` | `4`, `3` | |
 | `DATABASE_PATH` | `meridian.db` | |
 
@@ -55,7 +79,8 @@ For a local model: `ollama pull llama3.2`, then `LLM_PROVIDER=ollama python -m a
 ## Architecture
 
 ```
-POST /assistant/chat -> TriageService  -> LLMProvider, tools (balance, transactions, fees)
+POST /customers/...  -> CustomerStore (SQLite: customers, accounts, transactions)
+POST /assistant/chat -> TriageService  -> LLMProvider, tools (read CustomerStore + fee schedule)
 POST /disputes       -> DisputeService -> JobStore (SQLite)
                                        -> WorkerPool (asyncio.Queue + N workers)
                                             -> DisputeEnricher -> LLMProvider
@@ -64,6 +89,8 @@ POST /disputes       -> DisputeService -> JobStore (SQLite)
 - `app/llm`: the `LLMProvider` interface, `MockLLMProvider`, and `RealLLMProvider` with two implementations: `OpenAIProvider` (OpenAI and Ollama) and `AnthropicProvider`.
 - `app/chat`: triage service, tools, route.
 - `app/disputes`: job store, worker pool, enrichment, and the `/disputes` and `/stats` routes.
+- `app/customers`: customer, account and card payment endpoints. Money is stored as integer cents, and a payment and its debit happen in one SQL transaction.
+- `frontend/`: the React demo console, served by FastAPI at `/` once built.
 
 ## Design decisions
 
@@ -77,9 +104,10 @@ POST /disputes       -> DisputeService -> JobStore (SQLite)
 
 - SQLite calls run synchronously on the event loop. That's fine at this load. Beyond one process I'd move to Postgres and claim jobs with `SELECT ... FOR UPDATE SKIP LOCKED`, so several instances can share the queue.
 - A worker holds its slot while it backs off. Scheduling the retry as a delayed re-queue would free it.
-- Chat history lives in process memory, and `customer_id` is trusted as sent. Real traffic should take identity from auth.
+- Chat history lives in process memory, and `customer_id` is trusted as sent. Real traffic should take identity from auth, and the demo UI would sit behind a login instead of a customer dropdown.
+- `POST /disputes` keeps the brief's contract and doesn't check the transaction against stored payments. The UI only offers the customer's own payments, but the API would need that check before real use.
 - Missing: metrics (fallback rate, retries, latency per provider) and an eval set of labelled chat transcripts to tune the prompts against.
 
 ## How AI tools were used
 
-I used Claude Code throughout. I chose the storage and the LLM providers and reviewed each feature commit. Claude Code proposed the rest of the design and wrote most of the code and tests. It also checked SDK behaviour against the installed packages, which caught two things I would have missed: Anthropic needs thinking blocks passed back with tool results, and Ollama stops calling tools when its output is constrained to a JSON schema. I ran the service against a local Ollama model to check the real provider path end to end.
+I used Claude Code throughout. I chose the storage and the LLM providers and reviewed each feature commit. Claude Code proposed the rest of the design and wrote most of the code and tests. It also checked SDK behaviour against the installed packages, which caught two things I would have missed: Anthropic needs thinking blocks passed back with tool results, and Ollama stops calling tools when its output is constrained to a JSON schema. I ran the service against a local Ollama model to check the real provider path end to end. The React demo console was added afterwards in the same way.
