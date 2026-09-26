@@ -68,17 +68,23 @@ export function Button({
   )
 }
 
+export async function copyText(value: string) {
+  try {
+    await navigator.clipboard.writeText(value)
+    return true
+  } catch {
+    notify('error', 'Could not copy', 'The browser blocked clipboard access.')
+    return false
+  }
+}
+
 export function CopyButton({ value }: { value: string }) {
   const [copied, setCopied] = useState(false)
 
   async function copy() {
-    try {
-      await navigator.clipboard.writeText(value)
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 1500)
-    } catch {
-      notify('error', 'Could not copy', 'The browser blocked clipboard access.')
-    }
+    if (!(await copyText(value))) return
+    setCopied(true)
+    window.setTimeout(() => setCopied(false), 1500)
   }
 
   return (

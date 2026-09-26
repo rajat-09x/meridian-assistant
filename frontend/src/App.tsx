@@ -218,6 +218,7 @@ export default function App() {
               active={tab === 'disputes'}
               preselect={disputeTarget}
               onPreselectUsed={clearDisputeTarget}
+              onSetup={() => setTab('customers')}
             />
           </div>
           <div className="page" hidden={tab !== 'stats'}>
