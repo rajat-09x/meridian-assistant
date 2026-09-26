@@ -519,6 +519,7 @@ textarea:focus {
 
 .card {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
   align-content: start;
   min-width: 0;
@@ -811,6 +812,11 @@ textarea:focus {
 @container (max-width: 380px) {
   .stats-row {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .stat {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
   }
 }
 
@@ -1456,6 +1462,7 @@ pre.json {
   background: var(--surface);
   box-shadow: var(--shadow-sm);
   font-weight: 650;
+  white-space: nowrap;
   transition:
     border-color 0.15s,
     background-color 0.15s,
@@ -1595,6 +1602,10 @@ pre.json {
     justify-content: center;
     padding: 0;
   }
+
+  .console-toggle-text {
+    display: none;
+  }
 }
 
 @media (max-width: 860px) {
@@ -1604,10 +1615,6 @@ pre.json {
 
   .switcher-button {
     width: 210px;
-  }
-
-  .console-toggle-text {
-    display: none;
   }
 }
 
