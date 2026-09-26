@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { api, errorText } from '../api'
-import { money, secondsBetween, shortId, when } from '../format'
+import { money, secondsBetween, shortId } from '../format'
 import { usePolling } from '../hooks'
 import type { Customer, DisputeJob, JobStatus, Transaction } from '../types'
 import { Button, Empty, ErrorText, StatusPill } from './ui'
@@ -210,8 +210,6 @@ function Disputes({ customer, active, preselect, onPreselectUsed }: Props & { cu
                 <tr>
                   <th>Status</th>
                   <th>Payment</th>
-                  <th className="num">Amount</th>
-                  <th className="num">Attempts</th>
                   <th>Result</th>
                   <th>
                     <span className="sr-only">Actions</span>
@@ -224,15 +222,15 @@ function Disputes({ customer, active, preselect, onPreselectUsed }: Props & { cu
                     <tr>
                       <td>
                         <StatusPill status={job.status} />
-                      </td>
-                      <td>
-                        {merchants.get(job.transaction_id) ?? job.transaction_id}
-                        <div className="mono muted small">
-                          job {shortId(job.job_id)} · {when(job.created_at)}
+                        <div className="muted small nowrap">
+                          {job.attempts} {job.attempts === 1 ? 'attempt' : 'attempts'}
                         </div>
                       </td>
-                      <td className="num">{money(job.amount)}</td>
-                      <td className="num">{job.attempts}</td>
+                      <td className="nowrap">
+                        {merchants.get(job.transaction_id) ?? job.transaction_id} ·{' '}
+                        {money(job.amount)}
+                        <div className="mono muted small">job {shortId(job.job_id)}</div>
+                      </td>
                       <td>
                         <Result job={job} />
                       </td>
@@ -249,7 +247,7 @@ function Disputes({ customer, active, preselect, onPreselectUsed }: Props & { cu
                     </tr>
                     {opened?.job_id === job.job_id && (
                       <tr className="json-row">
-                        <td colSpan={6}>
+                        <td colSpan={4}>
                           <p className="muted small mono">GET /disputes/{job.job_id}</p>
                           <pre className="json">{JSON.stringify(opened, null, 2)}</pre>
                         </td>

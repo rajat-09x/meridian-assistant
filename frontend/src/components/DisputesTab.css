@@ -47,16 +47,22 @@
 .result {
   display: grid;
   gap: 4px;
-  min-width: 240px;
-  max-width: 480px;
+  min-width: 200px;
+}
+
+.jobs .pill + div {
+  margin-top: 6px;
 }
 
 .json-row td {
   background: var(--surface-2);
 }
 
+/* Wrap long lines so the JSON can't stretch the table past its actions column. */
 .json-row pre.json {
   margin-top: 6px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 @media (max-width: 1180px) {
