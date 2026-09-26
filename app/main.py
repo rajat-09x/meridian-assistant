@@ -6,6 +6,7 @@ from fastapi import FastAPI
 from app.chat import router as chat
 from app.chat.service import TriageService
 from app.config import Settings
+from app.db import Database
 from app.disputes import router as disputes
 from app.disputes.enrichment import DisputeEnricher
 from app.disputes.service import DisputeService
@@ -23,7 +24,8 @@ def create_app(settings: Settings | None = None, llm: LLMProvider | None = None)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        store = JobStore(settings.database_path)
+        db = Database(settings.database_path)
+        store = JobStore(db)
         pool = WorkerPool(
             store,
             DisputeEnricher(llm, timeout=settings.llm_timeout_seconds),
@@ -40,7 +42,7 @@ def create_app(settings: Settings | None = None, llm: LLMProvider | None = None)
         finally:
             await pool.stop()
             await llm.aclose()
-            store.close()
+            db.close()
 
     app = FastAPI(title="Meridian Assistant", version="0.1.0", lifespan=lifespan)
     app.state.settings = settings

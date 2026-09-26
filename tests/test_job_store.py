@@ -3,6 +3,7 @@ from decimal import Decimal
 
 import pytest
 
+from app.db import Database
 from app.disputes.store import JobStore
 from app.schemas import DisputeCreate, DisputeEnrichment, DisputeStatus
 
@@ -19,9 +20,9 @@ def dispute(txn: str = "txn_1", amount: str = "42") -> DisputeCreate:
 
 @pytest.fixture
 def store(tmp_path):
-    store = JobStore(str(tmp_path / "jobs.db"))
-    yield store
-    store.close()
+    db = Database(str(tmp_path / "jobs.db"))
+    yield JobStore(db)
+    db.close()
 
 
 def test_create_is_idempotent_on_transaction_id(store):
@@ -91,16 +92,18 @@ def test_only_failed_jobs_can_be_requeued(store):
 
 def test_recover_requeues_jobs_interrupted_by_restart(tmp_path):
     path = str(tmp_path / "jobs.db")
-    store = JobStore(path)
+    db = Database(path)
+    store = JobStore(db)
     running, _ = store.create(dispute("txn_running"))
     queued, _ = store.create(dispute("txn_queued"))
     store.claim(running.job_id)
-    store.close()
+    db.close()
 
-    reopened = JobStore(path)
+    db = Database(path)
+    reopened = JobStore(db)
     assert reopened.recover() == [running.job_id, queued.job_id]
     assert reopened.get(running.job_id).status is DisputeStatus.QUEUED
-    reopened.close()
+    db.close()
 
 
 def test_stats(store):

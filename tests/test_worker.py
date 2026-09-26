@@ -1,5 +1,6 @@
 import pytest
 
+from app.db import Database
 from app.disputes.enrichment import DisputeEnricher
 from app.disputes.store import JobStore
 from app.disputes.worker import WorkerPool, backoff_delay
@@ -27,9 +28,9 @@ class ConcurrencyProbe(MockLLMProvider):
 
 @pytest.fixture
 def store(tmp_path):
-    store = JobStore(str(tmp_path / "jobs.db"))
-    yield store
-    store.close()
+    db = Database(str(tmp_path / "jobs.db"))
+    yield JobStore(db)
+    db.close()
 
 
 @pytest.fixture

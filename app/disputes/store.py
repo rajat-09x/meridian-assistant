@@ -1,10 +1,10 @@
 import sqlite3
-import threading
 import time
 import uuid
 from datetime import UTC, datetime
 from decimal import Decimal
 
+from app.db import Database
 from app.schemas import DisputeCreate, DisputeEnrichment, DisputeJob, DisputeStatus
 
 SCHEMA = """
@@ -34,17 +34,11 @@ class JobStore:
     on the same job can't both win.
     """
 
-    def __init__(self, path: str) -> None:
-        self._db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
-        self._db.row_factory = sqlite3.Row
-        self._lock = threading.Lock()
+    def __init__(self, db: Database) -> None:
+        self._db = db.conn
+        self._lock = db.lock
         with self._lock:
-            self._db.execute("PRAGMA journal_mode=WAL")
             self._db.executescript(SCHEMA)
-
-    def close(self) -> None:
-        with self._lock:
-            self._db.close()
 
     def create(self, data: DisputeCreate) -> tuple[DisputeJob, bool]:
         """Insert a QUEUED job, or return the existing one for the same transaction_id."""
