@@ -6,6 +6,8 @@ from fastapi import FastAPI
 from app.chat import router as chat
 from app.chat.service import TriageService
 from app.config import Settings
+from app.customers import router as customers
+from app.customers.store import CustomerStore
 from app.db import Database
 from app.disputes import router as disputes
 from app.disputes.enrichment import DisputeEnricher
@@ -26,6 +28,7 @@ def create_app(settings: Settings | None = None, llm: LLMProvider | None = None)
     async def lifespan(app: FastAPI):
         db = Database(settings.database_path)
         store = JobStore(db)
+        app.state.customers = CustomerStore(db)
         pool = WorkerPool(
             store,
             DisputeEnricher(llm, timeout=settings.llm_timeout_seconds),
@@ -48,6 +51,7 @@ def create_app(settings: Settings | None = None, llm: LLMProvider | None = None)
     app.state.settings = settings
     app.include_router(chat.router)
     app.include_router(disputes.router)
+    app.include_router(customers.router)
 
     @app.get("/health", tags=["ops"])
     async def health() -> dict[str, str]:
