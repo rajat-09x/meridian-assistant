@@ -1,71 +1,169 @@
+import {
+  Banknote,
+  CreditCard,
+  Landmark,
+  MessagesSquare,
+  Plus,
+  Receipt,
+  ShieldAlert,
+  Sparkles,
+  UserPlus,
+  Users,
+  Wallet,
+} from 'lucide-react'
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
 import { api, errorText } from '../api'
-import { money, when } from '../format'
-import type { AccountType, Customer, Transaction } from '../types'
-import { Button, Empty, ErrorText } from './ui'
+import { firstName, label, money, totalBalance, when } from '../format'
+import { notify } from '../toast'
+import type { Account, AccountType, Customer, Transaction } from '../types'
+import {
+  Avatar,
+  Button,
+  Callout,
+  CopyButton,
+  Empty,
+  ErrorText,
+  Segmented,
+  StatTile,
+} from './ui'
 import './CustomersTab.css'
 
-const MERCHANTS = ['Amazon', 'Uber', 'Netflix', 'Shell', 'Starbucks', 'Apple Store']
+const MERCHANTS = [
+  { name: 'Amazon', amount: '129.99' },
+  { name: 'Uber', amount: '23.40' },
+  { name: 'Netflix', amount: '15.49' },
+  { name: 'Shell', amount: '58.20' },
+  { name: 'Starbucks', amount: '6.75' },
+  { name: 'Apple Store', amount: '999.00' },
+]
+
+const ACCOUNT_TYPES: { value: AccountType; label: string }[] = [
+  { value: 'checking', label: 'Checking' },
+  { value: 'savings', label: 'Savings' },
+]
 
 interface Props {
   customers: Customer[]
   selected: Customer | null
   onSelect: (customerId: string) => void
   onChanged: () => Promise<void>
-  onDispute: (transactionId: string) => void
+  onChat: () => void
+  onDispute: (transactionId?: string) => void
 }
 
-export function CustomersTab({ customers, selected, onSelect, onChanged, onDispute }: Props) {
+export function CustomersTab({ customers, selected, onSelect, onChanged, onChat, onDispute }: Props) {
   async function created(customerId: string) {
     await onChanged()
     onSelect(customerId)
   }
 
+  if (customers.length === 0) return <Welcome onCreated={created} />
+
   return (
-    <div className="split">
-      <section className="card">
-        <h2>Customers</h2>
+    <div className="customers">
+      <section className="card people-card">
+        <div className="card-head">
+          <h2>
+            Customers <span className="count">{customers.length}</span>
+          </h2>
+        </div>
         <NewCustomer onCreated={created} />
-        {customers.length === 0 ? (
-          <Empty>No customers yet. Create one to start the demo.</Empty>
-        ) : (
-          <ul className="list">
-            {customers.map((c) => (
+        <ul className="people">
+          {customers.map((c) => {
+            const active = c.customer_id === selected?.customer_id
+            return (
               <li key={c.customer_id}>
                 <button
                   type="button"
-                  className={c.customer_id === selected?.customer_id ? 'list-item active' : 'list-item'}
+                  className={active ? 'person active' : 'person'}
+                  aria-current={active || undefined}
                   onClick={() => onSelect(c.customer_id)}
                 >
-                  <span className="list-title">{c.name}</span>
-                  <span className="mono muted small">{c.customer_id}</span>
-                  <span className="muted small">
-                    {c.accounts.length} {c.accounts.length === 1 ? 'account' : 'accounts'} ·{' '}
-                    {money(c.accounts.reduce((sum, a) => sum + Number(a.balance), 0))}
+                  <Avatar name={c.name} />
+                  <span className="person-text">
+                    <span className="person-name">{c.name}</span>
+                    <span className="person-id">{c.customer_id}</span>
+                  </span>
+                  <span className="person-meta">
+                    <span className="person-balance">{money(totalBalance(c))}</span>
+                    <span>
+                      {c.accounts.length} {c.accounts.length === 1 ? 'account' : 'accounts'}
+                    </span>
                   </span>
                 </button>
               </li>
-            ))}
-          </ul>
-        )}
+            )
+          })}
+        </ul>
       </section>
+
       {selected ? (
         <CustomerDetail
           key={selected.customer_id}
           customer={selected}
           onChanged={onChanged}
+          onChat={onChat}
           onDispute={onDispute}
         />
       ) : (
         <section className="card">
-          <Empty>Create or select a customer to open accounts and post card payments.</Empty>
+          <Empty icon={Users} title="Pick a customer">
+            Choose someone on the left to see their accounts and card payments.
+          </Empty>
         </section>
       )}
     </div>
   )
 }
 
-function NewCustomer({ onCreated }: { onCreated: (customerId: string) => Promise<void> }) {
+function Welcome({ onCreated }: { onCreated: (customerId: string) => Promise<void> }) {
+  return (
+    <section className="welcome">
+      <div className="welcome-hero">
+        <span className="welcome-badge">
+          <Sparkles size={14} aria-hidden />
+          Fresh database
+        </span>
+        <h2>Set up your first customer</h2>
+        <p>
+          The demo starts with an empty SQLite file. Create a customer, give them an account and a
+          card payment, then try the assistant and disputes against that data.
+        </p>
+        <NewCustomer onCreated={onCreated} large />
+      </div>
+      <ol className="welcome-steps">
+        <li className="tone-accent">
+          <span className="step-icon">
+            <UserPlus size={19} aria-hidden />
+          </span>
+          <strong>Create a customer</strong>
+          <span>POST /customers</span>
+        </li>
+        <li className="tone-violet">
+          <span className="step-icon">
+            <CreditCard size={19} aria-hidden />
+          </span>
+          <strong>Open an account and pay by card</strong>
+          <span>POST /customers/{'{id}'}/accounts</span>
+        </li>
+        <li className="tone-orange">
+          <span className="step-icon">
+            <MessagesSquare size={19} aria-hidden />
+          </span>
+          <strong>Chat and file disputes</strong>
+          <span>POST /assistant/chat · POST /disputes</span>
+        </li>
+      </ol>
+    </section>
+  )
+}
+
+interface NewCustomerProps {
+  onCreated: (customerId: string) => Promise<void>
+  large?: boolean
+}
+
+function NewCustomer({ onCreated, large = false }: NewCustomerProps) {
   const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -77,6 +175,7 @@ function NewCustomer({ onCreated }: { onCreated: (customerId: string) => Promise
     try {
       const { data } = await api.createCustomer(name)
       setName('')
+      notify('success', `${data.name} created`, `${data.customer_id} is ready for an account.`)
       await onCreated(data.customer_id)
     } catch (err) {
       setError(errorText(err))
@@ -86,20 +185,21 @@ function NewCustomer({ onCreated }: { onCreated: (customerId: string) => Promise
   }
 
   return (
-    <form className="form-row" onSubmit={submit}>
-      <label className="field grow">
-        <span>Name</span>
-        <input
-          id="customer-name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="Asha Rao"
-          maxLength={80}
-          required
-        />
+    <form className={large ? 'new-customer large' : 'new-customer'} onSubmit={submit}>
+      <label className="sr-only" htmlFor="customer-name">
+        Customer name
       </label>
-      <Button type="submit" busy={busy}>
-        Create customer
+      <input
+        id="customer-name"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        placeholder={large ? 'Full name, e.g. Asha Rao' : 'New customer name'}
+        maxLength={80}
+        autoComplete="off"
+        required
+      />
+      <Button type="submit" busy={busy} icon={UserPlus} size={large ? 'lg' : 'md'}>
+        {large ? 'Create customer' : 'Add'}
       </Button>
       <ErrorText error={error} />
     </form>
@@ -109,17 +209,18 @@ function NewCustomer({ onCreated }: { onCreated: (customerId: string) => Promise
 interface DetailProps {
   customer: Customer
   onChanged: () => Promise<void>
-  onDispute: (transactionId: string) => void
+  onChat: () => void
+  onDispute: (transactionId?: string) => void
 }
 
-function CustomerDetail({ customer, onChanged, onDispute }: DetailProps) {
+function CustomerDetail({ customer, onChanged, onChat, onDispute }: DetailProps) {
   const [transactions, setTransactions] = useState<Transaction[]>([])
 
   const loadTransactions = useCallback(async () => {
     try {
       setTransactions((await api.transactions(customer.customer_id)).data)
     } catch {
-      // keep what we have; the header shows when the API is down
+      // keep what we have; the sidebar shows when the API is down
     }
   }, [customer.customer_id])
 
@@ -131,54 +232,114 @@ function CustomerDetail({ customer, onChanged, onDispute }: DetailProps) {
     await Promise.all([onChanged(), loadTransactions()])
   }
 
+  const spent = transactions.reduce((sum, t) => sum + Number(t.amount), 0)
   const accountType = (id: string) =>
-    customer.accounts.find((a) => a.account_id === id)?.type ?? 'account'
+    customer.accounts.find((a) => a.account_id === id)?.type ?? 'checking'
 
   return (
-    <section className="card detail">
-      <div>
-        <h2>{customer.name}</h2>
-        <p className="muted small">
-          <span className="mono">{customer.customer_id}</span> · customer since{' '}
-          {when(customer.created_at)}
-        </p>
+    <div className="stack">
+      <section className="card profile">
+        <Avatar name={customer.name} size="xl" />
+        <div className="profile-main">
+          <h2>{customer.name}</h2>
+          <p className="profile-meta">
+            <span className="id-chip">
+              <span className="mono">{customer.customer_id}</span>
+              <CopyButton value={customer.customer_id} />
+            </span>
+            <span>Customer since {when(customer.created_at)}</span>
+          </p>
+        </div>
+        <div className="profile-actions">
+          <Button variant="secondary" icon={ShieldAlert} onClick={() => onDispute()}>
+            Disputes
+          </Button>
+          <Button icon={MessagesSquare} onClick={onChat}>
+            Chat as {firstName(customer.name)}
+          </Button>
+        </div>
+      </section>
+
+      <div className="stats-row">
+        <StatTile
+          icon={Wallet}
+          tone="accent"
+          label="Total balance"
+          value={money(totalBalance(customer))}
+          hint="across all accounts"
+        />
+        <StatTile
+          icon={CreditCard}
+          tone="violet"
+          label="Accounts"
+          value={customer.accounts.length}
+          hint="checking and savings"
+        />
+        <StatTile
+          icon={Receipt}
+          tone="orange"
+          label="Card payments"
+          value={transactions.length}
+          hint="latest 50 shown"
+        />
+        <StatTile
+          icon={Banknote}
+          tone="good"
+          label="Spent by card"
+          value={money(spent)}
+          hint="taken from balances"
+        />
       </div>
 
-      <div className="block">
-        <h3>Accounts</h3>
-        {customer.accounts.length === 0 ? (
-          <Empty>No accounts yet. Open one below.</Empty>
-        ) : (
-          <ul className="accounts">
-            {customer.accounts.map((a) => (
-              <li key={a.account_id} className="account">
-                <span className="account-type">{a.type}</span>
-                <span className="mono muted small">{a.account_id}</span>
-                <span className="amount">{money(a.balance)}</span>
-              </li>
-            ))}
-          </ul>
-        )}
-        <OpenAccount customerId={customer.customer_id} onOpened={onChanged} />
-      </div>
+      <section className="card">
+        <div className="card-head">
+          <div>
+            <h2>Accounts</h2>
+            <p className="card-sub">
+              The assistant reads these through the <code>get_account_balance</code> tool.
+            </p>
+          </div>
+        </div>
+        <div className="bank-cards">
+          {customer.accounts.map((a) => (
+            <BankCard key={a.account_id} account={a} holder={customer.name} />
+          ))}
+          <OpenAccount
+            customerId={customer.customer_id}
+            first={customer.accounts.length === 0}
+            onOpened={onChanged}
+          />
+        </div>
+      </section>
 
-      <div className="block">
-        <h3>Card payments</h3>
+      <section className="card">
+        <div className="card-head">
+          <div>
+            <h2>Card payments</h2>
+            <p className="card-sub">
+              Each payment is debited from its account. Dispute one to send it to the workers.
+            </p>
+          </div>
+        </div>
         {customer.accounts.length > 0 ? (
           <NewPayment customer={customer} onPosted={paymentPosted} />
         ) : (
-          <p className="muted small">Open an account to post card payments.</p>
+          <Callout icon={CreditCard}>
+            Open an account first. Card payments are taken from an account balance.
+          </Callout>
         )}
         {transactions.length === 0 ? (
-          <Empty>No card payments yet.</Empty>
+          <Empty icon={Receipt} title="No card payments yet">
+            Post one above, then dispute it or ask the assistant about it.
+          </Empty>
         ) : (
           <div className="table-wrap">
-            <table>
+            <table className="table">
               <thead>
                 <tr>
-                  <th>When</th>
                   <th>Merchant</th>
                   <th>Account</th>
+                  <th>Date</th>
                   <th className="num">Amount</th>
                   <th>
                     <span className="sr-only">Actions</span>
@@ -186,32 +347,76 @@ function CustomerDetail({ customer, onChanged, onDispute }: DetailProps) {
                 </tr>
               </thead>
               <tbody>
-                {transactions.map((t) => (
-                  <tr key={t.transaction_id}>
-                    <td className="nowrap">{when(t.created_at)}</td>
-                    <td>
-                      {t.merchant}
-                      <div className="mono muted small">{t.transaction_id}</div>
-                    </td>
-                    <td className="muted">{accountType(t.account_id)}</td>
-                    <td className="num">{money(t.amount)}</td>
-                    <td className="actions">
-                      <Button variant="secondary" size="sm" onClick={() => onDispute(t.transaction_id)}>
-                        Dispute
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
+                {transactions.map((t) => {
+                  const type = accountType(t.account_id)
+                  return (
+                    <tr key={t.transaction_id}>
+                      <td>
+                        <div className="merchant">
+                          <Avatar name={t.merchant} square />
+                          <div>
+                            <div className="merchant-name">{t.merchant}</div>
+                            <div className="mono muted small">{t.transaction_id}</div>
+                          </div>
+                        </div>
+                      </td>
+                      <td>
+                        <span className={`acct-tag acct-${type}`}>{type}</span>
+                      </td>
+                      <td className="nowrap muted">{when(t.created_at)}</td>
+                      <td className="num amount">−{money(t.amount)}</td>
+                      <td className="actions">
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          icon={ShieldAlert}
+                          onClick={() => onDispute(t.transaction_id)}
+                        >
+                          Dispute
+                        </Button>
+                      </td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>
         )}
-      </div>
-    </section>
+      </section>
+    </div>
   )
 }
 
-function OpenAccount({ customerId, onOpened }: { customerId: string; onOpened: () => Promise<void> }) {
+function BankCard({ account, holder }: { account: Account; holder: string }) {
+  return (
+    <article className={`bank-card bank-card-${account.type}`}>
+      <div className="bank-card-top">
+        <span className="bank-card-brand">
+          <Landmark size={16} aria-hidden />
+          Meridian
+        </span>
+        <span className="bank-card-type">{account.type}</span>
+      </div>
+      <span className="bank-card-chip" aria-hidden />
+      <div className="bank-card-balance">
+        <span>Available balance</span>
+        <strong>{money(account.balance)}</strong>
+      </div>
+      <div className="bank-card-foot">
+        <span>{holder}</span>
+        <span className="mono">{account.account_id}</span>
+      </div>
+    </article>
+  )
+}
+
+interface OpenAccountProps {
+  customerId: string
+  first: boolean
+  onOpened: () => Promise<void>
+}
+
+function OpenAccount({ customerId, first, onOpened }: OpenAccountProps) {
   const [type, setType] = useState<AccountType>('checking')
   const [balance, setBalance] = useState('2500')
   const [busy, setBusy] = useState(false)
@@ -222,7 +427,12 @@ function OpenAccount({ customerId, onOpened }: { customerId: string; onOpened: (
     setBusy(true)
     setError(null)
     try {
-      await api.openAccount(customerId, type, balance)
+      const { data } = await api.openAccount(customerId, type, balance)
+      notify(
+        'success',
+        `${label(type)} account opened`,
+        `${data.account_id} starts at ${money(data.balance)}.`,
+      )
       await onOpened()
     } catch (err) {
       setError(errorText(err))
@@ -232,27 +442,33 @@ function OpenAccount({ customerId, onOpened }: { customerId: string; onOpened: (
   }
 
   return (
-    <form className="form-row" onSubmit={submit}>
+    <form className="bank-card bank-card-new" onSubmit={submit}>
+      <div className="new-head">
+        <span className="new-icon">
+          <Plus size={18} aria-hidden />
+        </span>
+        <div>
+          <strong>{first ? 'Open the first account' : 'Open another account'}</strong>
+          <span>POST /customers/{'{id}'}/accounts</span>
+        </div>
+      </div>
+      <Segmented name="Account type" options={ACCOUNT_TYPES} value={type} onChange={setType} />
       <label className="field">
-        <span>Type</span>
-        <select id="account-type" value={type} onChange={(e) => setType(e.target.value as AccountType)}>
-          <option value="checking">Checking</option>
-          <option value="savings">Savings</option>
-        </select>
+        <span>Opening balance</span>
+        <span className="affix">
+          <span>$</span>
+          <input
+            id="opening-balance"
+            type="number"
+            min="0"
+            step="0.01"
+            value={balance}
+            onChange={(e) => setBalance(e.target.value)}
+            required
+          />
+        </span>
       </label>
-      <label className="field">
-        <span>Opening balance (USD)</span>
-        <input
-          id="opening-balance"
-          type="number"
-          min="0"
-          step="0.01"
-          value={balance}
-          onChange={(e) => setBalance(e.target.value)}
-          required
-        />
-      </label>
-      <Button type="submit" busy={busy}>
+      <Button type="submit" busy={busy} icon={Plus}>
         Open account
       </Button>
       <ErrorText error={error} />
@@ -272,7 +488,8 @@ function NewPayment({ customer, onPosted }: { customer: Customer; onPosted: () =
     setBusy(true)
     setError(null)
     try {
-      await api.postTransaction(customer.customer_id, accountId, merchant, amount)
+      const { data } = await api.postTransaction(customer.customer_id, accountId, merchant, amount)
+      notify('success', 'Payment posted', `${data.merchant} −${money(data.amount)}, ${data.transaction_id}`)
       await onPosted()
     } catch (err) {
       setError(errorText(err))
@@ -282,48 +499,69 @@ function NewPayment({ customer, onPosted }: { customer: Customer; onPosted: () =
   }
 
   return (
-    <form className="form-row" onSubmit={submit}>
-      <label className="field">
-        <span>From account</span>
-        <select id="payment-account" value={accountId} onChange={(e) => setAccountId(e.target.value)}>
-          {customer.accounts.map((a) => (
-            <option key={a.account_id} value={a.account_id}>
-              {a.type} · {money(a.balance)}
-            </option>
-          ))}
-        </select>
-      </label>
-      <label className="field grow">
-        <span>Merchant</span>
-        <input
-          id="payment-merchant"
-          list="merchants"
-          value={merchant}
-          onChange={(e) => setMerchant(e.target.value)}
-          maxLength={80}
-          required
-        />
-        <datalist id="merchants">
-          {MERCHANTS.map((m) => (
-            <option key={m} value={m} />
-          ))}
-        </datalist>
-      </label>
-      <label className="field">
-        <span>Amount (USD)</span>
-        <input
-          id="payment-amount"
-          type="number"
-          min="0.01"
-          step="0.01"
-          value={amount}
-          onChange={(e) => setAmount(e.target.value)}
-          required
-        />
-      </label>
-      <Button type="submit" busy={busy}>
-        Post payment
-      </Button>
+    <form className="payment-form" onSubmit={submit}>
+      <div className="payment-fields">
+        <label className="field">
+          <span>From account</span>
+          <select id="payment-account" value={accountId} onChange={(e) => setAccountId(e.target.value)}>
+            {customer.accounts.map((a) => (
+              <option key={a.account_id} value={a.account_id}>
+                {label(a.type)} · {money(a.balance)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="field">
+          <span>Merchant</span>
+          <input
+            id="payment-merchant"
+            list="merchants"
+            value={merchant}
+            onChange={(e) => setMerchant(e.target.value)}
+            maxLength={80}
+            required
+          />
+          <datalist id="merchants">
+            {MERCHANTS.map((m) => (
+              <option key={m.name} value={m.name} />
+            ))}
+          </datalist>
+        </label>
+        <label className="field">
+          <span>Amount</span>
+          <span className="affix">
+            <span>$</span>
+            <input
+              id="payment-amount"
+              type="number"
+              min="0.01"
+              step="0.01"
+              value={amount}
+              onChange={(e) => setAmount(e.target.value)}
+              required
+            />
+          </span>
+        </label>
+        <Button type="submit" busy={busy} icon={CreditCard}>
+          Post payment
+        </Button>
+      </div>
+      <div className="chips" aria-label="Quick merchants">
+        <span className="chips-label">Quick pick</span>
+        {MERCHANTS.map((m) => (
+          <button
+            key={m.name}
+            type="button"
+            className={merchant === m.name && amount === m.amount ? 'chip chip-on' : 'chip'}
+            onClick={() => {
+              setMerchant(m.name)
+              setAmount(m.amount)
+            }}
+          >
+            {m.name} · ${m.amount}
+          </button>
+        ))}
+      </div>
       <ErrorText error={error} />
     </form>
   )

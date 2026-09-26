@@ -97,8 +97,8 @@ export default function App() {
   const customer = customers.find((c) => c.customer_id === customerId) ?? null
   const page = PAGES.find((p) => p.id === tab) ?? PAGES[0]
 
-  function disputePayment(transactionId: string) {
-    setDisputeTarget(transactionId)
+  function openDisputes(transactionId?: string) {
+    if (transactionId) setDisputeTarget(transactionId)
     setTab('disputes')
   }
 
@@ -205,7 +205,8 @@ export default function App() {
               selected={customer}
               onSelect={setCustomerId}
               onChanged={loadCustomers}
-              onDispute={disputePayment}
+              onChat={() => setTab('chat')}
+              onDispute={openDisputes}
             />
           </div>
           <div className="page" hidden={tab !== 'chat'}>

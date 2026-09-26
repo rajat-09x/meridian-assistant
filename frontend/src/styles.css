@@ -228,6 +228,7 @@ code {
   gap: 22px;
   align-content: start;
   min-width: 0;
+  container-type: inline-size;
 }
 
 /* buttons */
@@ -470,7 +471,7 @@ textarea:focus {
   font-size: 13px;
 }
 
-.field > span {
+.field > span:first-child {
   font-weight: 650;
   color: var(--ink-2);
 }
@@ -652,6 +653,10 @@ textarea:focus {
   border-radius: 20px;
 }
 
+.avatar-square {
+  border-radius: 11px;
+}
+
 .avatar-blank {
   background: var(--panel);
   color: var(--muted);
@@ -724,17 +729,17 @@ textarea:focus {
 
 .stats-row {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 16px;
 }
 
 .stat {
   position: relative;
-  display: flex;
-  align-items: flex-start;
-  gap: 14px;
+  display: grid;
+  align-content: start;
+  gap: 12px;
   min-width: 0;
-  padding: 18px;
+  padding: 18px 18px 16px;
   overflow: hidden;
   background: var(--surface);
   border: 1px solid var(--line);
@@ -756,10 +761,9 @@ textarea:focus {
 .stat-icon {
   display: grid;
   place-items: center;
-  flex: none;
-  width: 42px;
-  height: 42px;
-  border-radius: 13px;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
   background: var(--tone);
   color: var(--on-tone);
   box-shadow: 0 10px 20px -12px var(--tone);
@@ -781,7 +785,7 @@ textarea:focus {
 
 .stat-value {
   color: var(--ink);
-  font-size: 25px;
+  font-size: 24px;
   font-weight: 800;
   letter-spacing: -0.02em;
   line-height: 1.25;
@@ -791,6 +795,18 @@ textarea:focus {
 .stat-hint {
   color: var(--muted);
   font-size: 12.5px;
+}
+
+@container (max-width: 720px) {
+  .stats-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@container (max-width: 380px) {
+  .stats-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .tone-accent {

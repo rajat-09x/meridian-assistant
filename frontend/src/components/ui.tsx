@@ -94,10 +94,16 @@ export function CopyButton({ value }: { value: string }) {
   )
 }
 
-export function Avatar({ name, size = 'md' }: { name: string; size?: 'sm' | 'md' | 'lg' | 'xl' }) {
+interface AvatarProps {
+  name: string
+  size?: 'sm' | 'md' | 'lg' | 'xl'
+  square?: boolean
+}
+
+export function Avatar({ name, size = 'md', square = false }: AvatarProps) {
   return (
     <span
-      className={`avatar avatar-${size}`}
+      className={`avatar avatar-${size}${square ? ' avatar-square' : ''}`}
       style={{ '--hue': hue(name) } as CSSProperties}
       aria-hidden
     >

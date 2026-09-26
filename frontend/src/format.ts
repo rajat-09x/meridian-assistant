@@ -15,7 +15,7 @@ export const money = (value: string | number) => usd.format(Number(value))
 export const when = (iso: string) => dayTime.format(parse(iso))
 export const shortId = (id: string) => id.slice(0, 8)
 export const label = (value: string) =>
-  value.charAt(0) + value.slice(1).toLowerCase().replaceAll('_', ' ')
+  value.charAt(0).toUpperCase() + value.slice(1).toLowerCase().replaceAll('_', ' ')
 
 export function secondsBetween(from: string | null, to: string | null): number | null {
   if (!from || !to) return null
