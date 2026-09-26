@@ -464,12 +464,18 @@ function JobRow({ job, merchant, highlight, retrying, onRetry, onInspect }: RowP
         ) : (
           <p className="job-reason">“{job.dispute_reason}”</p>
         )}
-        {job.last_error && (
-          <p className="job-error">
-            <CircleAlert size={14} aria-hidden />
-            Last error: {job.last_error}
-          </p>
-        )}
+        {job.last_error &&
+          (job.status === 'DONE' ? (
+            <p className="job-recovered">
+              <RotateCw size={14} aria-hidden />
+              Recovered after a retry. Earlier attempt: {job.last_error}
+            </p>
+          ) : (
+            <p className="job-error">
+              <CircleAlert size={14} aria-hidden />
+              Last error: {job.last_error}
+            </p>
+          ))}
       </div>
     </li>
   )
