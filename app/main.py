@@ -1,7 +1,9 @@
 import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.staticfiles import StaticFiles
 
 from app.chat import router as chat
 from app.chat.service import TriageService
@@ -20,10 +22,13 @@ from app.llm.base import LLMProvider
 
 logger = logging.getLogger(__name__)
 
+DEFAULT_UI_DIST = Path(__file__).resolve().parent.parent / "frontend" / "dist"
+
 
 def create_app(settings: Settings | None = None, llm: LLMProvider | None = None) -> FastAPI:
     settings = settings or Settings()
     llm = llm or create_provider(settings)
+    ui_dist = Path(settings.ui_dist_path) if settings.ui_dist_path else DEFAULT_UI_DIST
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -60,5 +65,11 @@ def create_app(settings: Settings | None = None, llm: LLMProvider | None = None)
     @app.get("/health", tags=["ops"])
     async def health() -> dict[str, str]:
         return {"status": "ok"}
+
+    # Mounted last so API routes and /docs take precedence.
+    if ui_dist.is_dir():
+        app.mount("/", StaticFiles(directory=ui_dist, html=True), name="ui")
+    else:
+        logger.info("demo UI not built; run `npm run build` in frontend/ to serve it at /")
 
     return app

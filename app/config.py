@@ -26,6 +26,8 @@ class Settings(BaseSettings):
     mock_seed: int | None = None
 
     database_path: str = "meridian.db"
+    # Built React app (frontend/dist by default). Served at / when it exists.
+    ui_dist_path: str | None = None
     worker_count: int = Field(4, ge=1)
     max_attempts: int = Field(3, ge=1)
     retry_backoff_seconds: float = Field(0.5, gt=0)
