@@ -1,26 +1,27 @@
+/* Black and white only: greys for structure, white for anything active. */
 :root {
-  color-scheme: light;
-  --bg: #f4f6fb;
-  --surface: #ffffff;
-  --surface-2: #f6f7fb;
-  --line: #e3e7f0;
-  --line-strong: #cbd2e1;
-  --ink: #0f172a;
-  --muted: #64748b;
-  --primary: #4f46e5;
-  --primary-hover: #4338ca;
-  --primary-ink: #ffffff;
-  --tag: #eef0ff;
-  --tag-ink: #3730a3;
-  --error: #c42b30;
-  --sidebar: #1e1b4b;
-  --sidebar-line: rgb(255 255 255 / 0.08);
-  --sidebar-ink: #c7cbf5;
+  color-scheme: dark;
+  --bg: #000000;
+  --surface: #0a0a0a;
+  --surface-2: #141414;
+  --line: #262626;
+  --line-strong: #404040;
+  --ink: #ffffff;
+  --muted: #a3a3a3;
+  --primary: #ffffff;
+  --primary-hover: #d4d4d4;
+  --primary-ink: #000000;
+  --tag: #262626;
+  --tag-ink: #ffffff;
+  --error: #ffffff;
+  --sidebar: #000000;
+  --sidebar-line: #262626;
+  --sidebar-ink: #a3a3a3;
   --sidebar-strong: #ffffff;
-  --sidebar-hover: rgb(255 255 255 / 0.08);
+  --sidebar-hover: #141414;
   --nav-active: #ffffff;
-  --nav-active-ink: #1e1b4b;
-  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2364748b' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --nav-active-ink: #000000;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a3a3a3' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --sans: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
@@ -31,6 +32,11 @@
 
 [hidden] {
   display: none !important;
+}
+
+::selection {
+  background: var(--ink);
+  color: var(--bg);
 }
 
 body {
