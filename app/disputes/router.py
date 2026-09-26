@@ -37,9 +37,10 @@ async def submit_dispute(body: DisputeCreate, response: Response, disputes: Disp
 async def list_disputes(
     disputes: Disputes,
     status_filter: Annotated[DisputeStatus | None, Query(alias="status")] = None,
+    customer_id: str | None = None,
     limit: Annotated[int, Query(ge=1, le=500)] = 100,
 ) -> list[DisputeJob]:
-    return disputes.list(status_filter, limit)
+    return disputes.list(status_filter, customer_id, limit)
 
 
 @router.get("/disputes/{job_id}", responses={404: {"description": "Unknown job"}})

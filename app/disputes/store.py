@@ -24,6 +24,7 @@ CREATE TABLE IF NOT EXISTS dispute_jobs (
     finished_at    REAL
 );
 CREATE INDEX IF NOT EXISTS ix_dispute_jobs_status ON dispute_jobs (status, created_at);
+CREATE INDEX IF NOT EXISTS ix_dispute_jobs_customer ON dispute_jobs (customer_id, created_at);
 """
 
 
@@ -74,15 +75,23 @@ class JobStore:
             ).fetchone()
         return _to_job(row) if row else None
 
-    def list_jobs(self, status: DisputeStatus | None = None, limit: int = 100) -> list[DisputeJob]:
-        query, params = "SELECT * FROM dispute_jobs", []
+    def list_jobs(
+        self,
+        status: DisputeStatus | None = None,
+        customer_id: str | None = None,
+        limit: int = 100,
+    ) -> list[DisputeJob]:
+        filters, params = [], []
         if status:
-            query += " WHERE status = ?"
+            filters.append("status = ?")
             params.append(status)
-        query += " ORDER BY created_at DESC LIMIT ?"
-        params.append(limit)
+        if customer_id:
+            filters.append("customer_id = ?")
+            params.append(customer_id)
+        where = f"WHERE {' AND '.join(filters)}" if filters else ""
+        query = f"SELECT * FROM dispute_jobs {where} ORDER BY created_at DESC LIMIT ?"
         with self._lock:
-            rows = self._db.execute(query, params).fetchall()
+            rows = self._db.execute(query, [*params, limit]).fetchall()
         return [_to_job(r) for r in rows]
 
     def claim(self, job_id: str) -> DisputeJob | None:

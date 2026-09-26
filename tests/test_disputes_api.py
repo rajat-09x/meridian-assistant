@@ -110,3 +110,18 @@ def test_many_disputes_all_complete(client, wait_for_status):
     for job_id in ids:
         wait_for_status(job_id, "DONE")
     assert len(client.get("/disputes", params={"status": "DONE"}).json()) == 20
+
+
+def test_list_can_filter_by_customer(client, llm, wait_for_status):
+    mine = submit(client, transaction_id="txn_a").json()["job_id"]
+    wait_for_status(mine, "DONE")
+    llm.failure_rate = 1.0
+    failed = submit(client, transaction_id="txn_b").json()["job_id"]
+    wait_for_status(failed, "FAILED")
+    submit(client, transaction_id="txn_c", customer_id="cust_002")
+
+    ids = [j["job_id"] for j in client.get("/disputes", params={"customer_id": "cust_001"}).json()]
+    only_failed = client.get("/disputes", params={"customer_id": "cust_001", "status": "FAILED"})
+
+    assert ids == [failed, mine]
+    assert [j["job_id"] for j in only_failed.json()] == [failed]
