@@ -21,7 +21,7 @@ pytest
 
 ## Demo UI
 
-A React console for creating customers, accounts and card payments, chatting as a customer, and filing disputes while watching them move through the pipeline. Its API console panel shows each request it sends along with the response. It needs Node 20.19+ to build:
+A React console for creating customers, accounts and card payments, chatting as a customer, and filing disputes while watching them move through the pipeline. It needs Node 20.19+ to build:
 
 ```bash
 cd frontend && npm install && npm run build && cd ..
