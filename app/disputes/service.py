@@ -31,8 +31,10 @@ class DisputeService:
             raise JobNotFoundError(job_id)
         return job
 
-    def list(self, status: DisputeStatus | None, limit: int) -> list[DisputeJob]:
-        return self._store.list_jobs(status, limit)
+    def list(
+        self, status: DisputeStatus | None, customer_id: str | None, limit: int
+    ) -> list[DisputeJob]:
+        return self._store.list_jobs(status, customer_id, limit)
 
     def retry(self, job_id: str) -> DisputeJob:
         job = self._store.requeue(job_id)

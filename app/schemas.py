@@ -1,7 +1,7 @@
 from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, StringConstraints
 
@@ -24,11 +24,15 @@ MessageText = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)
 ]
 OneLine = Annotated[str, BeforeValidator(_one_line)]
-Money = Annotated[
-    Decimal,
-    Field(gt=0, max_digits=12, decimal_places=2),
-    AfterValidator(lambda d: d.quantize(Decimal("0.01"))),
-]
+
+
+def _cents(d: Decimal) -> Decimal:
+    return d.quantize(Decimal("0.01"))
+
+
+Money = Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=2), AfterValidator(_cents)]
+Balance = Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=2), AfterValidator(_cents)]
+ShortText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
 
 
 # --- chat ---
@@ -65,6 +69,30 @@ class ChatResponse(BaseModel):
     fallback: bool = Field(
         description="True when the model failed and a safe default was returned."
     )
+
+
+class ChatSession(BaseModel):
+    customer_id: str
+    session_id: str
+    title: str
+    created_at: datetime
+    updated_at: datetime
+    turn_count: int
+
+
+class ChatTurn(BaseModel):
+    turn_id: int
+    message: str
+    reply: ChatResponse | None = None
+    status: Literal["PENDING", "COMPLETED", "INTERRUPTED"]
+    created_at: datetime
+    finished_at: datetime | None = None
+
+
+class ChatSessionDetail(BaseModel):
+    session: ChatSession
+    turns: list[ChatTurn]
+    has_more: bool
 
 
 # --- disputes ---
@@ -129,3 +157,48 @@ class Stats(BaseModel):
     avg_processing_seconds: float | None = Field(
         description="Mean time from first pickup to DONE, retries included."
     )
+
+
+# --- customers ---
+
+
+class AccountType(StrEnum):
+    CHECKING = "checking"
+    SAVINGS = "savings"
+
+
+class CustomerCreate(BaseModel):
+    name: ShortText = Field(examples=["Asha Rao"])
+
+
+class AccountCreate(BaseModel):
+    type: AccountType = AccountType.CHECKING
+    opening_balance: Balance = Field(default=Decimal("0.00"), examples=[2500])
+
+
+class TransactionCreate(BaseModel):
+    account_id: Identifier
+    merchant: ShortText = Field(examples=["Amazon"])
+    amount: Money = Field(examples=[129.99])
+
+
+class Account(BaseModel):
+    account_id: str
+    type: AccountType
+    balance: Decimal
+    created_at: datetime
+
+
+class Transaction(BaseModel):
+    transaction_id: str
+    account_id: str
+    merchant: str
+    amount: Decimal
+    created_at: datetime
+
+
+class Customer(BaseModel):
+    customer_id: str
+    name: str
+    created_at: datetime
+    accounts: list[Account] = Field(default_factory=list)

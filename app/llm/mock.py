@@ -173,6 +173,10 @@ def _classify(text: str) -> tuple[Intent, float]:
 
 
 def _action(intent: Intent, text: str, data: dict[str, Any]) -> str:
+    if intent is Intent.BALANCE_INQUIRY and "error" in data:
+        return "No accounts were found for this customer, so offer to open one."
+    if intent is Intent.DISPUTE_INITIATION and data.get("transactions") == []:
+        return "No recent card transactions were found, so ask for the transaction details."
     if intent is Intent.BALANCE_INQUIRY and "accounts" in data:
         balances = ", ".join(f"{a['type']} {a['available_balance']} USD" for a in data["accounts"])
         return f"Tell the customer their available balances: {balances}."

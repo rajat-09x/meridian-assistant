@@ -1,0 +1,72 @@
+.disputes {
+  display: grid;
+  grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.dispute-form {
+  display: grid;
+  justify-items: start;
+  gap: 14px;
+}
+
+.dispute-form .field {
+  width: 100%;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.filter {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  color: var(--muted);
+  font: 600 12px var(--mono);
+  transition:
+    border-color 0.15s,
+    color 0.15s;
+}
+
+.filter:hover {
+  border-color: var(--ink);
+  color: var(--ink);
+}
+
+.filter.on {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--bg);
+}
+
+.result {
+  display: grid;
+  gap: 4px;
+  min-width: 200px;
+}
+
+.jobs .pill + div {
+  margin-top: 6px;
+}
+
+.json-row td {
+  background: var(--surface-2);
+}
+
+/* Wrap long lines so the JSON can't stretch the table past its actions column. */
+.json-row pre.json {
+  margin-top: 6px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 1180px) {
+  .disputes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

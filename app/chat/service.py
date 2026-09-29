@@ -1,9 +1,10 @@
 import asyncio
 import json
 import logging
-from collections import OrderedDict, deque
+from weakref import WeakValueDictionary
 
-from app.chat.tools import TOOLS, run_tool
+from app.chat.store import ChatStore
+from app.chat.tools import BankTools
 from app.llm.base import InvalidOutputError, LLMError, LLMProvider, Message
 from app.llm.output import correction_message, parse_output
 from app.schemas import ChatRequest, ChatResponse, Intent, TriageResult
@@ -36,63 +37,69 @@ FALLBACK = TriageResult(
 )
 
 
-class SessionHistory:
-    """Last few turns per (customer, session), in memory, oldest sessions evicted first."""
-
-    def __init__(self, max_turns: int = 5, max_sessions: int = 1000) -> None:
-        self._max_messages = max_turns * 2
-        self._max_sessions = max_sessions
-        self._sessions: OrderedDict[tuple[str, str], deque[Message]] = OrderedDict()
-
-    def get(self, key: tuple[str, str]) -> list[Message]:
-        return list(self._sessions.get(key, ()))
-
-    def add(self, key: tuple[str, str], *messages: Message) -> None:
-        turns = self._sessions.setdefault(key, deque(maxlen=self._max_messages))
-        turns.extend(messages)
-        self._sessions.move_to_end(key)
-        if len(self._sessions) > self._max_sessions:
-            self._sessions.popitem(last=False)
-
-
 class TriageService:
-    def __init__(self, llm: LLMProvider, timeout: float) -> None:
+    def __init__(
+        self, llm: LLMProvider, tools: BankTools, history: ChatStore, timeout: float
+    ) -> None:
         self._llm = llm
+        self._tools = tools
         self._timeout = timeout
-        self._history = SessionHistory()
+        self._history = history
+        # Serialize turns within a session; unrelated sessions can still run concurrently.
+        # Weak references release idle locks instead of retaining every session forever.
+        self._locks: WeakValueDictionary[tuple[str, str], asyncio.Lock] = WeakValueDictionary()
 
     async def handle(self, req: ChatRequest) -> ChatResponse:
         key = (req.customer_id, req.session_id)
+        lock = self._locks.setdefault(key, asyncio.Lock())
+        async with lock:
+            return await self._handle_turn(req)
+
+    async def _handle_turn(self, req: ChatRequest) -> ChatResponse:
         user_msg = Message.user(req.message)
-        messages = [Message.system(SYSTEM_PROMPT), *self._history.get(key), user_msg]
+        messages = [
+            Message.system(SYSTEM_PROMPT),
+            *self._history.context(req.customer_id, req.session_id),
+            user_msg,
+        ]
+        turn_id = self._history.begin_turn(req)
 
         tools_used: list[str] = []
+        fallback = False
         try:
             async with asyncio.timeout(self._timeout):
                 result = await self._classify(messages, req.customer_id, tools_used)
         except (LLMError, TimeoutError) as exc:
             logger.warning("triage fallback (session=%s): %r", req.session_id, exc)
-            return _respond(req, FALLBACK, tools_used, fallback=True)
+            result, fallback = FALLBACK, True
+        except asyncio.CancelledError:
+            self._history.finish_turn(turn_id, None)
+            raise
         except Exception:
             logger.exception("unexpected triage error (session=%s)", req.session_id)
-            return _respond(req, FALLBACK, tools_used, fallback=True)
+            result, fallback = FALLBACK, True
 
-        self._history.add(key, user_msg, Message.assistant(result.model_dump_json()))
-        return _respond(req, result, tools_used, fallback=False)
+        response = _respond(req, result, tools_used, fallback=fallback)
+        self._history.finish_turn(turn_id, response)
+        return response
 
     async def _classify(
         self, messages: list[Message], customer_id: str, tools_used: list[str]
     ) -> TriageResult:
-        reply = await self._llm.complete(messages, tools=TOOLS, output_schema=TriageResult)
+        reply = await self._llm.complete(
+            messages, tools=self._tools.specs, output_schema=TriageResult
+        )
         for _ in range(MAX_TOOL_ROUNDS):
             if not reply.tool_calls:
                 break
             messages = [*messages, Message.assistant(reply.content, reply.tool_calls, reply.raw)]
-            for call in reply.tool_calls:
-                tools_used.append(call.name)
-                result = run_tool(call, customer_id)
+            tools_used.extend(call.name for call in reply.tool_calls)
+            results = await self._tools.run_many(reply.tool_calls, customer_id)
+            for call, result in zip(reply.tool_calls, results, strict=True):
                 messages.append(Message.tool(call.id, json.dumps(result)))
-            reply = await self._llm.complete(messages, tools=TOOLS, output_schema=TriageResult)
+            reply = await self._llm.complete(
+                messages, tools=self._tools.specs, output_schema=TriageResult
+            )
 
         try:
             return parse_output(reply.content, TriageResult)
@@ -103,7 +110,7 @@ class TriageService:
 
         # tool_choice="none": the model has to answer now instead of calling more tools.
         reply = await self._llm.complete(
-            messages, tools=TOOLS, tool_choice="none", output_schema=TriageResult
+            messages, tools=self._tools.specs, tool_choice="none", output_schema=TriageResult
         )
         return parse_output(reply.content, TriageResult)
 
