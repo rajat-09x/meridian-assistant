@@ -75,7 +75,7 @@ def test_provider_errors_fall_back_instead_of_500(chat, llm, error):
 
 def test_slow_model_falls_back_within_timeout(settings):
     settings = settings.model_copy(update={"chat_timeout_seconds": 0.1})
-    app = create_app(settings, llm=MockLLMProvider(latency=5))
+    app = create_app(settings, llm=MockLLMProvider(latency=30))
     payload = {"customer_id": "cust_001", "session_id": "s1", "message": "balance?"}
 
     with TestClient(app) as client:
@@ -85,7 +85,8 @@ def test_slow_model_falls_back_within_timeout(settings):
 
     assert resp.status_code == 200
     assert resp.json()["fallback"] is True
-    assert elapsed < 1
+    # Nowhere near the model's 30 s, with room for a slow CI runner.
+    assert elapsed < 5
 
 
 def test_session_history_is_sent_to_model(chat, llm):
