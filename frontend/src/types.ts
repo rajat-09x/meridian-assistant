@@ -40,6 +40,30 @@ export interface ChatReply {
   fallback: boolean
 }
 
+export interface ChatSession {
+  customer_id: string
+  session_id: string
+  title: string
+  created_at: string
+  updated_at: string
+  turn_count: number
+}
+
+export interface ChatTurn {
+  turn_id: number
+  message: string
+  reply: ChatReply | null
+  status: 'PENDING' | 'COMPLETED' | 'INTERRUPTED'
+  created_at: string
+  finished_at: string | null
+}
+
+export interface ChatSessionDetail {
+  session: ChatSession
+  turns: ChatTurn[]
+  has_more: boolean
+}
+
 export interface Enrichment {
   risk_level: RiskLevel
   dispute_category: 'UNAUTHORIZED_CHARGE' | 'BILLING_ERROR' | 'MERCHANT_DISPUTE' | 'OTHER'

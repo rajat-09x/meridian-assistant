@@ -2,6 +2,8 @@ import type {
   Account,
   AccountType,
   ChatReply,
+  ChatSession,
+  ChatSessionDetail,
   Customer,
   DisputeJob,
   JobStatus,
@@ -84,6 +86,17 @@ export const api = {
       session_id: sessionId,
       message,
     }),
+  chatSessions: (customerId: string, offset = 0) => {
+    const query = new URLSearchParams({ customer_id: customerId, offset: String(offset) })
+    return request<ChatSession[]>('GET', `/assistant/sessions?${query}`)
+  },
+  chatSession: (customerId: string, sessionId: string, before?: number) => {
+    const query = new URLSearchParams({ customer_id: customerId })
+    if (before !== undefined) query.set('before', String(before))
+    return request<ChatSessionDetail>(
+      'GET', `/assistant/sessions/${encodeURIComponent(sessionId)}?${query}`,
+    )
+  },
   submitDispute: (body: {
     customer_id: string
     transaction_id: string

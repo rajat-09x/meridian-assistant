@@ -23,7 +23,7 @@ export function secondsBetween(from: string | null, to: string | null): number |
 }
 
 export function newSessionId() {
-  return `sess_${crypto.randomUUID().slice(0, 8)}`
+  return `sess_${crypto.randomUUID()}`
 }
 
 export const totalBalance = (customer: Customer) =>

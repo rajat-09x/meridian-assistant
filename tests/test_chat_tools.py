@@ -1,3 +1,6 @@
+import asyncio
+import json
+import threading
 from decimal import Decimal
 
 import pytest
@@ -105,3 +108,146 @@ def test_bad_tool_calls_return_errors_not_exceptions(bank):
     assert "error" in tools.run(ToolCall("c1", "transfer_funds", {"amount": 500}), "cust_unknown")
     result = tools.run(ToolCall("c1", "get_recent_transactions", {"limit": "lots"}), "cust_x")
     assert result == {"transactions": []}
+
+
+async def test_independent_tools_overlap_and_keep_result_order(bank, monkeypatch):
+    tools = BankTools(bank)
+    barrier = threading.Barrier(3, timeout=2)
+
+    def read(call, customer_id):
+        # Sequential execution would break the barrier and fail this test.
+        barrier.wait()
+        return {"tool": call.name, "customer": customer_id}
+
+    monkeypatch.setattr(tools, "run", read)
+    calls = [
+        ToolCall("balance", "get_account_balance", {}),
+        ToolCall("fees", "get_fee_schedule", {}),
+        ToolCall("transactions", "get_recent_transactions", {}),
+    ]
+    try:
+        results = await tools.run_many(calls, "customer_a")
+        assert results == [{"tool": c.name, "customer": "customer_a"} for c in calls]
+    finally:
+        await tools.aclose()
+
+
+async def test_unreviewed_tools_form_sequential_barriers(bank, monkeypatch):
+    tools = BankTools(bank)
+    events = []
+    before = threading.Barrier(2, timeout=2)
+
+    def run(call, customer_id):
+        if call.id in {"a", "b"}:
+            before.wait()
+        events.append(call.id)
+        return {"id": call.id}
+
+    monkeypatch.setattr(tools, "run", run)
+    calls = [
+        ToolCall("a", "get_account_balance", {}),
+        ToolCall("b", "get_fee_schedule", {}),
+        ToolCall("barrier", "future_tool", {}),
+        ToolCall("after", "get_recent_transactions", {}),
+    ]
+    try:
+        results = await tools.run_many(calls, "c")
+        assert set(events[:2]) == {"a", "b"}
+        assert events[2:] == ["barrier", "after"]
+        assert results == [{"id": c.id} for c in calls]
+    finally:
+        await tools.aclose()
+
+
+async def test_tool_failure_does_not_discard_other_results(bank, monkeypatch):
+    tools = BankTools(bank)
+    original = tools.run
+
+    def run(call, customer_id):
+        if call.name == "get_account_balance":
+            raise RuntimeError("private database details")
+        return original(call, customer_id)
+
+    monkeypatch.setattr(tools, "run", run)
+    try:
+        results = await tools.run_many(
+            [ToolCall("a", "get_account_balance", {}), ToolCall("b", "get_fee_schedule", {})],
+            "c",
+        )
+        assert results[0] == {"error": "get_account_balance is temporarily unavailable"}
+        assert "fees" in results[1]
+    finally:
+        await tools.aclose()
+
+
+def test_multiple_tool_results_keep_call_ids_in_model_history(chat, llm):
+    calls = [
+        ToolCall("balance_id", "get_account_balance", {}),
+        ToolCall("fee_id", "get_fee_schedule", {}),
+    ]
+    llm.script(
+        LLMResponse(tool_calls=calls),
+        '{"intent":"FEE_INQUIRY","confidence_score":0.9,"suggested_action":"Explain fees."}',
+    )
+    body = chat("Balance and fees please").json()
+    assert body["fallback"] is False
+    assert body["tools_used"] == [c.name for c in calls]
+    results = [m for m in llm.calls[1].messages if m.role == "tool"]
+    assert [m.tool_call_id for m in results] == [c.id for c in calls]
+    assert "fees" in json.loads(results[1].content)
+
+
+async def test_tool_pool_has_four_thread_limit(bank, monkeypatch):
+    tools = BankTools(bank)
+    barrier = threading.Barrier(4, timeout=2)
+    guard = threading.Lock()
+    active = peak = 0
+
+    def run(call, customer_id):
+        nonlocal active, peak
+        with guard:
+            active += 1
+            peak = max(peak, active)
+        try:
+            barrier.wait()
+            return {"id": call.id}
+        finally:
+            with guard:
+                active -= 1
+
+    monkeypatch.setattr(tools, "run", run)
+    try:
+        results = await tools.run_many(
+            [ToolCall(str(i), "get_fee_schedule", {}) for i in range(8)], "c"
+        )
+        assert results == [{"id": str(i)} for i in range(8)]
+        assert peak == 4
+    finally:
+        await tools.aclose()
+
+
+async def test_shutdown_drains_tools_after_request_cancellation(bank, monkeypatch):
+    tools = BankTools(bank)
+    started, release, finished = threading.Event(), threading.Event(), threading.Event()
+
+    def run(call, customer_id):
+        started.set()
+        release.wait(timeout=2)
+        finished.set()
+        return {}
+
+    monkeypatch.setattr(tools, "run", run)
+    task = asyncio.create_task(tools.run_many([ToolCall("a", "get_fee_schedule", {})], "c"))
+    try:
+        assert await asyncio.to_thread(started.wait, 2)
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        close = asyncio.create_task(tools.aclose())
+        await asyncio.sleep(0)
+        assert not close.done()
+        release.set()
+        await close
+        assert finished.is_set()
+    finally:
+        release.set()
+        await tools.aclose()

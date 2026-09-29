@@ -7,6 +7,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.chat import router as chat
 from app.chat.service import TriageService
+from app.chat.store import ChatStore
 from app.chat.tools import BankTools
 from app.config import Settings
 from app.customers import router as customers
@@ -35,6 +36,10 @@ def create_app(settings: Settings | None = None, llm: LLMProvider | None = None)
         db = Database(settings.database_path)
         store = JobStore(db)
         customers = CustomerStore(db)
+        history = ChatStore(db)
+        history.recover()
+        tools = BankTools(customers)
+        app.state.chat_history = history
         app.state.customers = customers
         pool = WorkerPool(
             store,
@@ -43,9 +48,7 @@ def create_app(settings: Settings | None = None, llm: LLMProvider | None = None)
             max_attempts=settings.max_attempts,
             backoff_base=settings.retry_backoff_seconds,
         )
-        app.state.triage = TriageService(
-            llm, BankTools(customers), timeout=settings.chat_timeout_seconds
-        )
+        app.state.triage = TriageService(llm, tools, history, timeout=settings.chat_timeout_seconds)
         app.state.disputes = DisputeService(store, pool)
         await pool.start()
         logger.info("started with %s and %d workers", type(llm).__name__, settings.worker_count)
@@ -53,6 +56,7 @@ def create_app(settings: Settings | None = None, llm: LLMProvider | None = None)
             yield
         finally:
             await pool.stop()
+            await tools.aclose()
             await llm.aclose()
             db.close()
 

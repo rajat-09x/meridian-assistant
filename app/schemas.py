@@ -1,7 +1,7 @@
 from datetime import datetime
 from decimal import Decimal
 from enum import StrEnum
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, StringConstraints
 
@@ -69,6 +69,30 @@ class ChatResponse(BaseModel):
     fallback: bool = Field(
         description="True when the model failed and a safe default was returned."
     )
+
+
+class ChatSession(BaseModel):
+    customer_id: str
+    session_id: str
+    title: str
+    created_at: datetime
+    updated_at: datetime
+    turn_count: int
+
+
+class ChatTurn(BaseModel):
+    turn_id: int
+    message: str
+    reply: ChatResponse | None = None
+    status: Literal["PENDING", "COMPLETED", "INTERRUPTED"]
+    created_at: datetime
+    finished_at: datetime | None = None
+
+
+class ChatSessionDetail(BaseModel):
+    session: ChatSession
+    turns: list[ChatTurn]
+    has_more: bool
 
 
 # --- disputes ---

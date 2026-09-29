@@ -3,6 +3,9 @@
 Tools always run for the customer on the request; the model never picks whose data it reads.
 """
 
+import asyncio
+import logging
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from app.customers.store import CustomerStore
@@ -18,6 +21,10 @@ FEE_SCHEDULE = {
 }
 
 NO_ARGS: dict[str, Any] = {"type": "object", "properties": {}}
+logger = logging.getLogger(__name__)
+
+# Audited independent reads. New tools are sequential unless explicitly reviewed here.
+PARALLEL_READS = frozenset({"get_account_balance", "get_recent_transactions", "get_fee_schedule"})
 
 TOOLS = [
     ToolSpec(
@@ -42,6 +49,45 @@ class BankTools:
 
     def __init__(self, customers: CustomerStore) -> None:
         self._customers = customers
+        self._executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="bank-tool")
+        self._slots = asyncio.Semaphore(4)
+
+    async def run_many(self, calls: list[ToolCall], customer_id: str) -> list[dict[str, Any]]:
+        """Run adjacent independent reads together; other tools form ordering barriers.
+
+        Results retain request order, even when calls finish out of order. SQLite still
+        serializes access to its shared connection; offloading keeps waits off the event loop.
+        """
+        results: list[dict[str, Any]] = []
+        pending: list[ToolCall] = []
+        for call in calls:
+            if call.name in PARALLEL_READS:
+                pending.append(call)
+                continue
+            if pending:
+                results.extend(
+                    await asyncio.gather(*(self._execute(c, customer_id) for c in pending))
+                )
+                pending.clear()
+            results.append(await self._execute(call, customer_id))
+        if pending:
+            results.extend(await asyncio.gather(*(self._execute(c, customer_id) for c in pending)))
+        return results
+
+    async def _execute(self, call: ToolCall, customer_id: str) -> dict[str, Any]:
+        async with self._slots:
+            try:
+                return await asyncio.get_running_loop().run_in_executor(
+                    self._executor, self.run, call, customer_id
+                )
+            except Exception:
+                logger.exception("bank tool %s failed", call.name)
+                return {"error": f"{call.name} is temporarily unavailable"}
+
+    async def aclose(self) -> None:
+        # Cancelling an await cannot stop a running sync function. Drain those functions
+        # before the application closes their shared database connection.
+        await asyncio.to_thread(self._executor.shutdown, wait=True, cancel_futures=True)
 
     def run(self, call: ToolCall, customer_id: str) -> dict[str, Any]:
         match call.name:

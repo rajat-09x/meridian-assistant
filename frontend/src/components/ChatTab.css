@@ -1,7 +1,66 @@
+.chat-layout {
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr);
+  gap: 18px;
+}
+
+.session-history {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-height: calc(100vh - 170px);
+}
+
+.session-list {
+  display: grid;
+  min-width: 0;
+  gap: 8px;
+  overflow-y: auto;
+}
+
+.session-item {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  width: 100%;
+  padding: 12px;
+  text-align: left;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.session-item.selected {
+  border-color: var(--primary);
+  background: var(--surface);
+}
+
+.session-item:disabled {
+  cursor: wait;
+}
+
+.session-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
 .chat {
   grid-template-rows: auto minmax(0, 1fr) auto auto;
   height: calc(100vh - 170px);
   min-height: 520px;
+}
+
+.chat .card-head > div {
+  min-width: 0;
+}
+
+.chat .card-head .mono {
+  overflow-wrap: anywhere;
 }
 
 .messages {
@@ -66,6 +125,14 @@
 }
 
 @media (max-width: 900px) {
+  .chat-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .session-history {
+    max-height: 240px;
+  }
+
   .chat {
     height: auto;
   }
